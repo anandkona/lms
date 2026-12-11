@@ -16,10 +16,12 @@ import PlacementReadiness from '../pages/PlacementReadiness';
 import CrtTraining from '../pages/CrtTraining';
 import CertificateVerification from '../pages/CertificateVerification';
 import SuperAdminControl from '../pages/SuperAdminControl';
+import Login from '../pages/Login';
 
 export default function AppRoutes({ mode, onToggleMode, accent, onAccentChange, onLogout }) {
   return (
     <Routes>
+      <Route path="/login" element={<Login />} />
       <Route path="/" element={<DashboardLayout onLogout={onLogout}><Dashboard /></DashboardLayout>} />
       <Route path="/dashboard" element={<DashboardLayout onLogout={onLogout}><Dashboard /></DashboardLayout>} />
       <Route path="/courses" element={<DashboardLayout onLogout={onLogout}><Courses /></DashboardLayout>} />

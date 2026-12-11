@@ -21,7 +21,8 @@ export default function App() {
       confirmButtonText: 'Yes, logout',
     });
     if (res.isConfirmed) {
-      Swal.fire({ icon: 'success', title: 'Logged out', timer: 1400, showConfirmButton: false });
+      await Swal.fire({ icon: 'success', title: 'Logged out', timer: 1200, showConfirmButton: false });
+      window.location.href = '/login';
     }
   };
 
