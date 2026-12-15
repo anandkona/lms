@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Box, Button, Grid2 as Grid, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import ApartmentIcon from '@mui/icons-material/Apartment';
@@ -39,11 +39,11 @@ export default function SuperDashboard() {
         { label: 'Active subscriptions', value: `${Math.round((active / Math.max(1, colleges.length)) * 100)}%`, trend: `${active}/${colleges.length}`, icon: <WorkspacePremiumIcon /> },
       ]} />
       {usage.filter((x) => ['expiring', 'grace', 'expired'].includes(x.st)).length > 0 && (
-        <Paper sx={{ p: 2, mb: 2.5, borderLeft: '4px solid #F5A623' }}>
-          <Typography fontWeight={600} mb={1}>Alerts</Typography>
-          {usage.filter((x) => ['expiring', 'grace', 'expired'].includes(x.st)).map(({ c, st }) => <Typography key={c.id} variant="body2">• {c.name}: subscription {st === 'expiring' ? `expires on ${c.ends_at}` : st === 'grace' ? `in grace until ${c.grace_until}` : 'expired, access locked'}</Typography>)}
-          {db().tickets.filter((t) => t.status === 'open').length > 0 && <Typography variant="body2">• {db().tickets.filter((t) => t.status === 'open').length} open support ticket(s)</Typography>}
-          {usage.filter((x) => x.u.students / x.c.max_students >= 0.95).map(({ c }) => <Typography key={`q${c.id}`} variant="body2">• {c.name}: student licence above 95% used</Typography>)}
+        <Paper sx={{ px: 2, py: 1.5, mb: 2.5, borderRadius: 2, border: '1px solid rgba(245,166,35,.35)', borderLeft: '4px solid #F5A623', bgcolor: 'rgba(245,166,35,.06)' }}>
+          <Typography variant="subtitle2" fontWeight={700} color="#B45309" mb={0.5}>Attention required</Typography>
+          {usage.filter((x) => ['expiring', 'grace', 'expired'].includes(x.st)).map(({ c, st }) => <Typography key={c.id} variant="body2" color="text.secondary">• {c.name}: subscription {st === 'expiring' ? `expires on ${c.ends_at}` : st === 'grace' ? `in grace until ${c.grace_until}` : 'expired, access locked'}</Typography>)}
+          {db().tickets.filter((t) => t.status === 'open').length > 0 && <Typography variant="body2" color="text.secondary">• {db().tickets.filter((t) => t.status === 'open').length} open support ticket(s)</Typography>}
+          {usage.filter((x) => x.u.students / x.c.max_students >= 0.95).map(({ c }) => <Typography key={`q${c.id}`} variant="body2" color="text.secondary">• {c.name}: student licence above 95% used</Typography>)}
         </Paper>)}
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, lg: 8 }}>

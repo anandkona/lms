@@ -1,5 +1,6 @@
-﻿import React, { useState } from 'react';
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid2 as Grid, Paper, Tab, Tabs, TextField, Typography } from '@mui/material';
+import React, { useState } from 'react';
+import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid2 as Grid, IconButton, Paper, Tab, Tabs, TextField, Tooltip as MuiTooltip, Typography } from '@mui/material';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import PendingActionsIcon from '@mui/icons-material/PendingActions';
@@ -133,22 +134,32 @@ export function StudentResults() {
         { label: 'Total exams', value: list.length, icon: <EmojiEventsIcon /> }, { label: 'Passed exams', value: released.filter((t) => pct(t) >= passOf(t)).length, icon: <TaskAltIcon /> },
         { label: 'Average score', value: released.length ? `${avg}%` : '—', icon: <FactCheckIcon /> }, { label: 'Overall grade', value: released.length ? gradeFor(avg) : '—', icon: <ReplayIcon /> },
       ]} />
-      <Grid container spacing={2}>
+      <Grid container spacing={2.5}>
         <Grid size={{ xs: 12 }}>
           <DataTable title="My results" rows={list} exportName="my_results"
-            columns={[{ key: 'exam', label: 'Exam', value: (t) => t.assessment.title, render: (t) => <Box sx={{ minWidth: 130 }}><Typography variant="body2" fontWeight={600}>{t.assessment.title}</Typography><Typography variant="caption" color="text.secondary">{t.submitted_at}</Typography></Box> },
-              { key: 'answers', label: 'Answers', value: (t) => { if (t.score == null) return '—'; const b = attemptBreakdown(t); return b.recorded ? `${b.attempted}/${b.total} · ${b.correct} right · ${b.wrong} wrong` : '—'; } },
-              { key: 'time', label: 'Time', value: (t) => (t.score == null ? '—' : attemptBreakdown(t).timeText || '—') },
-              { key: 'score', label: 'Score', value: (t) => (t.score == null ? 'Not released' : `${t.score} / ${t.max_score}`) },
-              { key: 'grade', label: 'Grade', render: (t) => (t.score == null ? '—' : <Chip size="small" color="primary" variant="outlined" label={gradeFor(pct(t))} />) },
+            columns={[{ key: 'exam', label: 'Exam', value: (t) => t.assessment.title, render: (t) => <Typography variant="body2" fontWeight={600}>{t.assessment.title}</Typography> },
+              { key: 'submitted_at', label: 'Submitted', nowrap: true },
+              { key: 'answers', label: 'Answers', value: (t) => { if (t.score == null) return '—'; const b = attemptBreakdown(t); return b.recorded ? `${b.attempted}/${b.total} · ${b.correct} right` : '—'; } },
+              { key: 'score', label: 'Score', nowrap: true, value: (t) => (t.score == null ? 'Not released' : `${t.score} / ${t.max_score}`) },
+              { key: 'grade', label: 'Grade', render: (t) => (t.score == null ? '—' : <Chip size="small" label={gradeFor(pct(t))} sx={{ borderRadius: 1, bgcolor: 'rgba(108,71,255,.1)', color: '#6C47FF', fontWeight: 700 }} />) },
               { key: 'status', label: 'Status', render: (t) => (t.score == null ? <StatusChip status="pending" label="Not released" /> : <StatusChip status={pct(t) >= passOf(t) ? 'approved' : 'rejected'} label={pct(t) >= passOf(t) ? 'Pass' : 'Fail'} />) }]}
-            actions={(t) => t.score != null && <Button size="small" variant="outlined" onClick={() => setReview(t)} sx={{ whiteSpace: 'nowrap' }}>Details</Button>} />
+            actions={(t) => t.score != null && <MuiTooltip title="View details"><IconButton size="small" color="primary" onClick={() => setReview(t)}><VisibilityOutlinedIcon fontSize="small" /></IconButton></MuiTooltip>} />
         </Grid>
-        <Grid size={{ xs: 12, md: 8, lg: 6 }}>
-          <Section title="Performance summary"><Ring value={avg} label="Overall score" />
-            <Typography variant="subtitle2" mt={2}>Strengths & weak topics</Typography>
-            {topics.length ? topics.slice(0, 6).map((x) => <Box key={x.topic} mt={1}><Typography variant="caption">{x.topic} · {x.right}/{x.total}</Typography><Meter value={x.pct} color={x.pct >= 70 ? '#22B573' : x.pct >= 40 ? '#F5A623' : '#EF4444'} /></Box>) : <Typography variant="body2" color="text.secondary">Appears after results with answers are released.</Typography>}
-            <Box height={180} mt={2}><ResponsiveContainer><BarChart data={dist}><XAxis dataKey="g" /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="n" name="Exams" fill="#7357E8" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></Box>
+        <Grid size={{ xs: 12 }}>
+          <Section title="Performance summary">
+            <Grid container spacing={2.5} alignItems="center">
+              <Grid size={{ xs: 12, md: 3 }} display="flex" justifyContent="center">
+                <Ring value={avg} label="Overall score" />
+              </Grid>
+              <Grid size={{ xs: 12, md: 4 }}>
+                <Typography variant="subtitle2" mb={1}>Strengths & weak topics</Typography>
+                {topics.length ? topics.slice(0, 6).map((x) => <Box key={x.topic} mt={1}><Typography variant="caption">{x.topic} · {x.right}/{x.total}</Typography><Meter value={x.pct} color={x.pct >= 70 ? '#22B573' : x.pct >= 40 ? '#F5A623' : '#EF4444'} /></Box>) : <Typography variant="body2" color="text.secondary">Appears after results with answers are released.</Typography>}
+              </Grid>
+              <Grid size={{ xs: 12, md: 5 }}>
+                <Typography variant="subtitle2" mb={1}>Grade distribution</Typography>
+                <Box height={180}><ResponsiveContainer><BarChart data={dist}><XAxis dataKey="g" /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="n" name="Exams" fill="#7357E8" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></Box>
+              </Grid>
+            </Grid>
           </Section>
         </Grid>
       </Grid>

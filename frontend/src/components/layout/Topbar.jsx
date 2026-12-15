@@ -72,9 +72,8 @@ export default function Topbar({ onMenuClick, onToggleSidebar, collapsed, search
   const itemFor = (key) => (portal?.items || []).find((it) => it.path === key && !it.hidden);
   const link = (key, id) => { const it = itemFor(key); if (!it) return null; return id != null && (it.children || []).some((c) => c.endsWith('/:id')) ? `${fullPath(portal, it)}/${id}` : fullPath(portal, it); };
   const GROUPS = useMemo(() => {
-    const g = [{ key: 'pages', label: 'Pages', color: '#6C47FF', items: () => (portal?.items || []).filter((it) => !it.hidden).map((it) => ({ label: it.label, sub: 'Page', path: fullPath(portal, it), icon: it.icon })) }];
+    const g = [];
     const add = (key, label, color, pageKey, make) => { const it = itemFor(pageKey); if (it) g.push({ key, label, color, icon: it.icon, items: make }); };
-    add('colleges', 'Colleges', '#0EA5E9', 'colleges', () => rows('colleges').map((c) => ({ label: c.name, sub: `${c.code} · ${c.location || ''} · ${c.status}`, path: link('colleges') })));
     add('students', 'Students', '#22B573', 'students', () => rows('users').filter((u) => u.user_type === 'student').map((u) => ({ label: u.full_name, sub: [u.roll_number, u.department, u.email].filter(Boolean).join(' · '), path: link('students') })));
     add('faculty', 'Faculty', '#F97316', 'faculty', () => rows('users').filter((u) => ['faculty', 'hod'].includes(u.user_type)).map((u) => ({ label: u.full_name, sub: [u.employee_id, u.department, u.email].filter(Boolean).join(' · '), path: link('faculty') })));
     add('courses', 'Courses', '#A855F7', 'courses', () => rows('courses').map((c) => ({ label: c.title, sub: [c.code, c.track, c.status].filter(Boolean).join(' · '), path: link('courses', c.id) })));
@@ -127,20 +126,14 @@ export default function Topbar({ onMenuClick, onToggleSidebar, collapsed, search
                 if (e.key === 'Enter' && hits[active]) go(hits[active].path);
                 if (e.key === 'Escape') { setSearchOpen(false); e.target.blur(); }
               }}
-              placeholder={filter === 'all' ? 'Search pages, people, courses…' : `Search ${filterLabel.toLowerCase()}…`}
+              placeholder={filter === 'all' ? 'Search people, courses…' : `Search ${filterLabel.toLowerCase()}…`}
               InputProps={{
                 startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" sx={{ color: 'text.secondary' }} /></InputAdornment>,
-                endAdornment: (
-                  <InputAdornment position="end" sx={{ gap: 0.25 }}>
-                    {search && <IconButton size="small" aria-label="Clear search" onClick={() => { onSearchChange?.(''); searchInput.current?.focus(); }}><CloseIcon sx={{ fontSize: 16 }} /></IconButton>}
-                    <Tooltip title="Filter results">
-                      <Button size="small" onClick={() => { setSearchOpen(true); searchInput.current?.focus(); }} startIcon={<TuneIcon sx={{ fontSize: '16px !important' }} />}
-                        sx={{ minHeight: 26, height: 26, px: 1, borderRadius: 4, fontSize: 12, fontWeight: 500, color: filter === 'all' ? 'text.secondary' : '#6C47FF', bgcolor: filter === 'all' ? 'transparent' : 'rgba(108,71,255,.1)', display: { xs: 'none', sm: 'inline-flex' } }}>
-                        {filterLabel === 'All' ? 'Filter' : filterLabel}
-                      </Button>
-                    </Tooltip>
+                endAdornment: search ? (
+                  <InputAdornment position="end">
+                    <IconButton size="small" aria-label="Clear search" onClick={() => { onSearchChange?.(''); searchInput.current?.focus(); }}><CloseIcon sx={{ fontSize: 16 }} /></IconButton>
                   </InputAdornment>
-                )
+                ) : null
               }}
               sx={{ '& .MuiOutlinedInput-root': { borderRadius: 6, bgcolor: '#F4F3F8', transition: 'box-shadow .2s, background-color .2s', '& fieldset': { borderColor: 'transparent' }, '&.Mui-focused': { bgcolor: '#fff', boxShadow: '0 0 0 4px rgba(108,71,255,.12)' } } }}
             />
@@ -258,11 +251,9 @@ export default function Topbar({ onMenuClick, onToggleSidebar, collapsed, search
             <Box sx={{ px: 2, py: 1.75, borderBottom: '1px solid', borderColor: 'divider', display: 'flex', gap: 1.5, alignItems: 'center' }}>
               <Avatar src={user?.photo || undefined} sx={{ width: 40, height: 40, bgcolor: '#6C47FF', color: '#fff', fontWeight: 700, fontSize: 16 }}>{name[0]}</Avatar>
               <Box minWidth={0} flex={1}>
-                <Box display="flex" alignItems="center" justifyContent="space-between" gap={1}>
-                  <Typography fontWeight={600} fontSize={14} color="text.primary" noWrap>{user?.full_name}</Typography>
-                  <Box component="span" sx={{ px: 0.85, py: 0.15, borderRadius: 1, bgcolor: 'action.selected', color: 'text.secondary', fontWeight: 600, fontSize: 10.5, flexShrink: 0 }}>{ROLE_LABELS[role]}</Box>
-                </Box>
-                <Typography fontSize={12} color="text.secondary" noWrap sx={{ mt: 0.2 }}>{user?.email}</Typography>
+                <Typography fontWeight={600} fontSize={14} color="text.primary" sx={{ lineHeight: 1.3 }}>{user?.full_name}</Typography>
+                <Typography fontSize={12} color="text.secondary" noWrap sx={{ mt: 0.25 }}>{user?.email}</Typography>
+                <Box component="span" sx={{ display: 'inline-block', mt: 0.6, px: 0.85, py: 0.15, borderRadius: 1, bgcolor: 'action.selected', color: 'text.secondary', fontWeight: 600, fontSize: 10.5 }}>{ROLE_LABELS[role]}</Box>
               </Box>
             </Box>
             <Box sx={{ p: 0.75 }}>

@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Alert, Box, Button, Grid2 as Grid, MenuItem, Paper, TextField, Typography } from '@mui/material';
 import AssessmentIcon from '@mui/icons-material/Assessment';
 import PrintIcon from '@mui/icons-material/Print';
@@ -44,7 +44,7 @@ export function Reports() {
       const list = students.map((s) => { const att = studentAttendance(s.id); const res = rows('attempts').filter((t) => t.student_id === s.id && t.status === 'graded' && inRange(t.submitted_at)); const rd = readinessOf(rows('readiness').find((r) => r.student_id === s.id));
         return { id: s.id, name: s.full_name, roll: s.roll_number, dept: s.department, batch: bn(s.batch_id), cgpa: s.cgpa, backlogs: s.backlogs, attendance: att.length ? Math.round(att.filter((a) => a.status !== 'absent').length / att.length * 100) : null, avg: res.length ? Math.round(res.reduce((x, t) => x + pct(t), 0) / res.length) : null, tier: rd.tier }; });
       return { rows: list, chart: list.map((s) => ({ x: s.name.split(' ').pop(), v: s.avg ?? 0 })), chartLabel: 'Average score %',
-        columns: [{ key: 'name', label: 'Student' }, { key: 'roll', label: 'Roll no.' }, { key: 'dept', label: 'Dept' }, { key: 'batch', label: 'Batch' }, { key: 'cgpa', label: 'CGPA' }, { key: 'backlogs', label: 'Backlogs' }, { key: 'attendance', label: 'Attendance %' }, { key: 'avg', label: 'Avg score %' }, { key: 'tier', label: 'Readiness' }] };
+        columns: [{ key: 'name', label: 'Student' }, { key: 'roll', label: 'Roll no.' }, { key: 'dept', label: 'Dept' }, { key: 'batch', label: 'Batch' }, { key: 'cgpa', label: 'CGPA' }, { key: 'backlogs', label: 'Backlogs' }, { key: 'attendance', label: 'Attendance %', nowrap: true }, { key: 'avg', label: 'Avg score %', nowrap: true }, { key: 'tier', label: 'Readiness' }] };
     }
     if (type === 'faculty') {
       const list = rows('users').filter((u) => u.user_type === 'faculty' && u.status === 'active' && (!dept || u.department === dept)).map((u) => ({ id: u.id, name: u.full_name, dept: u.department, ...facultyActivity(u.id) }));

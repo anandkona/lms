@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Alert, Box, Button, Grid2 as Grid, Paper, Step, StepLabel, Stepper, TextField, Typography } from '@mui/material';
 import AddBusinessIcon from '@mui/icons-material/AddBusiness';
@@ -6,6 +6,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { PageHeader } from '../../ui/kit';
 import { confirm, run } from '../../ui/feedback';
 import { db, today } from '../../demo/db';
+import { isEmail, isPhone, isUrl, RX } from '../../ui/validation';
 import { FEATURES, FEATURE_LABEL, onboardCollege } from '../../demo/lms';
 import { Checkbox, FormControlLabel } from '@mui/material';
 
@@ -23,15 +24,18 @@ export default function Onboarding() {
   const next = () => {
     setError('');
     if (step === 0) {
-      if (!f.name || !f.code || !f.location || !f.email || !f.admin_name || !f.admin_email) return setError('Fill in every required field');
-      if (![f.email, f.admin_email].every((e) => /^\S+@\S+\.\S+$/.test(e))) return setError('Enter valid email addresses');
+      if (!f.name?.trim() || !f.code?.trim() || !f.location?.trim() || !f.email?.trim() || !f.admin_name?.trim() || !f.admin_email?.trim()) return setError('Fill in every required field');
+      if (f.name.trim().length < 3) return setError('College name must be at least 3 characters');
+      if (!RX.personName.test(f.admin_name.trim())) return setError('Enter a valid admin name (letters, spaces, . or -)');
+      if (!isEmail(f.email) || !isEmail(f.admin_email)) return setError('Enter valid email addresses');
       /* checked here, not only at the last step, so the user fixes them before going through the wizard */
       const code = f.code.trim().toUpperCase();
       if (!/^[A-Z0-9]{3,10}$/.test(code)) return setError('College code must be 3–10 capital letters or digits');
       if (db().colleges.some((c) => c.code === code)) return setError('A college with this code already exists');
       if (db().users.some((u) => u.email.toLowerCase() === f.admin_email.trim().toLowerCase())) return setError('The admin email is already in use');
-      if (f.phone && !/^[+\d][\d\s-]{7,15}$/.test(f.phone.trim())) return setError('Enter a valid phone number');
-      if (f.logo_url && !/^https?:\/\/\S+$/.test(f.logo_url.trim())) return setError('Logo URL must start with http:// or https://');
+      if (f.phone?.trim() && !isPhone(f.phone)) return setError('Enter a valid 10-digit phone number (optional +91)');
+      if (f.admin_phone?.trim() && !isPhone(f.admin_phone)) return setError('Enter a valid 10-digit admin phone number (optional +91)');
+      if (f.logo_url?.trim() && !isUrl(f.logo_url)) return setError('Logo URL must start with http:// or https://');
     }
     if (step === 1) setF({ ...f, max_students: f.max_students || plan.max_students, max_faculty: f.max_faculty || plan.max_faculty, max_admins: f.max_admins || plan.max_admins });
     if (step === 2 && [f.max_students, f.max_faculty, f.max_admins].some((v) => !(Number(v) > 0))) return setError('Quotas must be above zero');
@@ -46,16 +50,16 @@ export default function Onboarding() {
   return (
     <Box>
       <PageHeader icon={<AddBusinessIcon />} title="College Onboarding" subtitle="Add a new college and set up its subscription" quote="Welcome aboard!" art="building" />
-      <Paper sx={{ p: { xs: 2, md: 4 } }}>
-        <Stepper activeStep={step} alternativeLabel sx={{ mb: 4 }}>{STEPS.map((s) => <Step key={s}><StepLabel>{s}</StepLabel></Step>)}</Stepper>
+      <Paper sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 880, mx: 'auto', borderRadius: 2.5, border: '1px solid', borderColor: 'divider' }}>
+        <Stepper activeStep={step} alternativeLabel sx={{ mb: 4, pb: 2.5, borderBottom: '1px solid', borderColor: 'divider' }}>{STEPS.map((s) => <Step key={s}><StepLabel>{s}</StepLabel></Step>)}</Stepper>
         {step === 0 && (
           <Grid container spacing={2}>
             <Grid size={12}><Typography variant="subtitle1">College information</Typography></Grid>
             <Grid size={{ xs: 12, md: 8 }}><TextField fullWidth size="small" required label="College name" value={f.name} onChange={set('name')} /></Grid>
             <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth size="small" required label="College code" helperText="3–10 letters/digits, unique" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} /></Grid>
             <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth size="small" required label="Location" value={f.location} onChange={set('location')} /></Grid>
-            <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth size="small" required type="email" label="Official email" value={f.email} onChange={set('email')} /></Grid>
-            <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth size="small" label="Phone" value={f.phone} onChange={set('phone')} /></Grid>
+            <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth size="small" required type="email" label="Official email" value={f.email} onChange={set('email')} error={Boolean(f.email && !isEmail(f.email))} helperText={f.email && !isEmail(f.email) ? 'Enter a valid email' : undefined} /></Grid>
+            <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth size="small" label="Phone" value={f.phone} onChange={set('phone')} error={Boolean(f.phone && !isPhone(f.phone))} helperText={f.phone && !isPhone(f.phone) ? '10-digit mobile (optional +91)' : undefined} /></Grid>
             <Grid size={{ xs: 12, md: 8 }}><TextField fullWidth size="small" label="Address" value={f.address} onChange={set('address')} /></Grid>
             <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth size="small" label="Contact person (principal / TPO)" value={f.contact_person} onChange={set('contact_person')} /></Grid>
             <Grid size={12}><TextField fullWidth size="small" label="Logo URL (optional)" value={f.logo_url} onChange={set('logo_url')} helperText="Shown on certificates and the college portal" /></Grid>

@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Box, Button, Dialog, DialogContent, DialogTitle, IconButton, Tooltip, Typography } from '@mui/material';
 import ApartmentIcon from '@mui/icons-material/Apartment';
@@ -46,7 +46,8 @@ export default function Colleges() {
       <DataTable title="Colleges list" exportName="colleges" rows={list}
         filters={[{ key: 'state', label: 'Status', options: ['active', 'expiring', 'grace', 'expired', 'suspended', 'archived'] }, { key: 'plan', label: 'Plan', options: db().plans.map((p) => p.name) }]}
         columns={[
-          { key: 'name', label: 'College name', render: (c) => <Box><Typography variant="body2" fontWeight={600}>{c.name}</Typography><Typography variant="caption" color="text.secondary">{c.code}</Typography></Box> },
+          { key: 'name', label: 'College name', render: (c) => <Typography variant="body2" fontWeight={600}>{c.name}</Typography> },
+          { key: 'code', label: 'Code', nowrap: true },
           { key: 'location', label: 'Location' },
           { key: 'students', label: 'Students', value: (c) => c.usage.students, render: (c) => <Meter value={c.usage.students} max={c.max_students} label={`${c.usage.students.toLocaleString('en-IN')}/${c.max_students.toLocaleString('en-IN')}`} /> },
           { key: 'faculty', label: 'Faculty', value: (c) => c.usage.faculty },

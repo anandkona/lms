@@ -27,7 +27,7 @@ const getItems = () => items;
 
 export function snack(input, type) {
   const o = typeof input === 'string' ? { title: input, type } : { ...input };
-  const item = { id: ++seq, type: TONES[o.type] ? o.type : 'success', title: o.title || '', message: o.message || '', duration: o.duration ?? (o.type === 'error' ? 5000 : 3800) };
+  const item = { id: ++seq, type: TONES[o.type] ? o.type : 'success', title: o.title || '', message: o.message || '', duration: o.duration ?? (o.type === 'error' ? 3000 : 2000) };
   items = [...items, item].slice(-4); // at most 4 on screen
   emit();
   return item.id;
@@ -51,7 +51,7 @@ function Snack({ item }) {
   return (
     <Box component={motion.div} role={item.type === 'error' ? 'alert' : 'status'} aria-live={item.type === 'error' ? 'assertive' : 'polite'}
       initial={reduce ? false : { opacity: 0, x: -60, scale: 0.96 }} animate={{ opacity: 1, x: 0, scale: 1 }}
-      exit={reduce ? { opacity: 0 } : { opacity: 0, x: -80, scale: 0.95, transition: { duration: 0.22 } }}
+      exit={reduce ? { opacity: 0 } : { opacity: 0, x: 80, scale: 0.95, transition: { duration: 0.15 } }}
       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
       drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0.9, right: 0.1 }}
       onDragEnd={(e, info) => { if (info.offset.x < -90 || info.velocity.x < -500) closeSnack(item.id); }}

@@ -1,4 +1,4 @@
-﻿/* Animation kit built on Framer Motion: page transitions, scroll reveals,
+/* Animation kit built on Framer Motion: page transitions, scroll reveals,
    staggered grids, count-up numbers and hover-lift cards.
    Everything respects the user's "reduce motion" setting. */
 import React, { useEffect, useRef, useState } from 'react';
@@ -76,7 +76,7 @@ export function useTween(value, duration = 1) {
 
 /* Hover-lift + press feedback for any card. */
 export const hoverLift = {
-  whileHover: { y: -5, boxShadow: '0 18px 36px rgba(30,21,56,.14)' },
-  whileTap: { scale: 0.985 },
-  transition: { type: 'spring', stiffness: 320, damping: 24 },
+  whileHover: { y: -2, boxShadow: '0 8px 20px rgba(30,21,56,.08)' },
+  whileTap: { scale: 0.99 },
+  transition: { duration: 0.18, ease: 'easeOut' },
 };

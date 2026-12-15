@@ -10,7 +10,7 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { motion } from 'framer-motion';
 import { MPaper, hoverLift, rise } from '../../ui/motion';
-import { courseColor, CourseBanner, Empty, PageHeader, Ring, Section, StatusChip } from '../../ui/kit';
+import { courseColor, CourseBanner, Empty, PageHeader, Ring, Section, StatGrid, StatusChip } from '../../ui/kit';
 import FormDialog from '../../ui/FormDialog';
 import useStore from '../../ui/useStore';
 import { confirm, notify } from '../../ui/feedback';
@@ -49,8 +49,14 @@ export default function Courses() {
         subtitle={role === 'student' ? 'Access your enrolled courses and track progress' : 'Courses → subjects → modules → chapters → lessons, with versions and prerequisites'}
         quote="Learn today, lead tomorrow." art="books"
         actions={write && role !== 'faculty' && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setForm({ status: 'draft', track: 'Programming', color: '#6C47FF' })}>New course</Button>} />
+      <StatGrid items={[
+        { label: 'Total courses', value: enriched.length, icon: <MenuBookIcon /> },
+        { label: 'Ongoing', value: enriched.filter((c) => c.state === 'ongoing').length, icon: <PlayArrowIcon /> },
+        { label: 'Completed', value: enriched.filter((c) => c.p === 100).length, icon: <CheckCircleIcon /> },
+        { label: 'Total lessons', value: enriched.reduce((a, c) => a + c.lessons, 0), icon: <LibraryBooksIcon /> },
+      ]} />
       <Grid container spacing={2}>
-        <Grid size={{ xs: 12, lg: role === 'student' ? 9 : 12 }}>
+        <Grid size={12}>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr minmax(240px, 380px) 1fr' }, alignItems: 'center', gap: 2, mb: 2 }}>
             <Paper sx={{ px: 1, justifySelf: 'start', maxWidth: '100%' }}><Tabs value={tab} onChange={(e, v) => setTab(v)}>{tabs.map(([v, l]) => <Tab key={v} value={v} label={`${l} (${v === 'all' ? enriched.length : enriched.filter((c) => c.state === v).length})`} />)}</Tabs></Paper>
             <TextField size="small" placeholder="Search your courses…" value={q} onChange={(e) => setQ(e.target.value)} fullWidth sx={{ bgcolor: 'background.paper' }} />
@@ -86,7 +92,7 @@ export default function Courses() {
             </Grid>
           ) : <Paper><Empty text="No courses here." /></Paper>}
         </Grid>
-        {role === 'student' && (
+        {false && role === 'student' && (
           <Grid size={{ xs: 12, lg: 3 }}>
             <Section title="Your learning path" sx={{ mb: 2.5, height: 'auto' }}>
               {learningPath(user).map((c, i, all) => {
@@ -105,11 +111,20 @@ export default function Courses() {
                 );
               })}
             </Section>
-            <Section title="Course progress">
-              <Ring value={overall} label="Overall progress" />
+            <Section title="Course progress" sx={{ height: 'auto' }}>
+              <Box display="flex" alignItems="baseline" justifyContent="space-between" mb={0.5}>
+                <Typography variant="body2" color="text.secondary" fontWeight={500}>Overall completion</Typography>
+                <Typography variant="h6" fontWeight={700} color="primary.main">{overall}%</Typography>
+              </Box>
+              <LinearProgress variant="determinate" value={overall} sx={{ height: 6, borderRadius: 3, mb: 1.5, bgcolor: 'rgba(108,71,255,.12)' }} />
+              <Box display="flex" flexDirection="column" gap={0.6}>
               {[['Completed', '#22B573', 'completed'], ['In progress', '#6C47FF', 'ongoing'], ['Not started', '#CBD5E1', 'upcoming']].map(([l, c, k]) => (
-                <Box key={k} display="flex" justifyContent="space-between" mt={1.5}><Box display="flex" alignItems="center" gap={1}><Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: c }} /><Typography variant="body2">{l}</Typography></Box><Typography variant="body2" fontWeight={600}>{enriched.filter((x) => x.state === k).length}</Typography></Box>
+                <Box key={k} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 1.25, py: 0.5, borderRadius: 1.5, bgcolor: 'action.hover' }}>
+                  <Box display="flex" alignItems="center" gap={1}><Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: c }} /><Typography variant="body2" fontWeight={500}>{l}</Typography></Box>
+                  <Typography variant="body2" fontWeight={700}>{enriched.filter((x) => x.state === k).length}</Typography>
+                </Box>
               ))}
+              </Box>
             </Section>
           </Grid>
         )}

@@ -1,6 +1,8 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { IframeModal } from '../../ui/IframeViewer';
 import PublicIcon from '@mui/icons-material/Public';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import BlockIcon from '@mui/icons-material/Block';
 import { useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { Alert, Box, Button, Dialog, Grid2 as Grid, IconButton, Paper, Tab, Tabs, TextField, Tooltip, Typography, Zoom } from '@mui/material';
@@ -149,8 +151,8 @@ export function CertificatesStaff() {
       <StatGrid items={[{ label: 'Issued', value: list.length, icon: <WorkspacePremiumIcon /> }, { label: 'Valid', value: list.filter((c) => c.status === 'valid').length, icon: <VerifiedIcon /> }, { label: 'Templates', value: templates.length, icon: <PrintIcon /> }, { label: 'Verifications', value: db().verifications.length, icon: <VerifiedIcon /> }]} />
       <DataTable rows={list} exportName="certificates" filters={[{ key: 'category', label: 'Category', options: ['crt', 'course', 'other'] }, { key: 'status', label: 'Status', options: ['valid', 'revoked'] }]}
         columns={[{ key: 'revoked', label: 'Revocation', value: (c) => (c.status === 'revoked' ? `${c.revoked_by || ''} · ${c.revoke_reason || ''}` : '—') }, { key: 'number', label: 'Certificate no.' }, { key: 'student', label: 'Student', value: (c) => userName(c.student_id) }, { key: 'title', label: 'Title' }, { key: 'template', label: 'Template', value: (c) => find('certificate_templates', c.template_id)?.name }, { key: 'issued_at', label: 'Issued' }, { key: 'issued_by', label: 'Issued by' }, { key: 'status', label: 'Status', render: (c) => <StatusChip status={c.status} /> }]}
-        actions={(c) => <Box display="flex" gap={1} justifyContent="flex-end"><Button size="small" onClick={() => setView(c)}>Preview</Button>
-          {write && c.status === 'valid' && <Button size="small" color="error" onClick={async () => { const r = await Swal.fire({ title: `Revoke ${c.number}?`, text: 'Verification will show it as revoked. The record is kept.', input: 'text', inputLabel: 'Reason', showCancelButton: true, confirmButtonText: 'Revoke', confirmButtonColor: '#DC2626', inputValidator: (v) => (!v ? 'Give a reason' : undefined) }); if (r.isConfirmed) await run(() => revokeCertificate(c.id, r.value), 'Revoked'); }}>Revoke</Button>}</Box>} />
+        actions={(c) => <Box display="flex" gap={0.5} justifyContent="flex-end"><Tooltip title="Preview"><IconButton size="small" color="primary" onClick={() => setView(c)}><VisibilityOutlinedIcon fontSize="small" /></IconButton></Tooltip>
+          {write && c.status === 'valid' && <Tooltip title="Revoke"><IconButton size="small" color="error" onClick={async () => { const r = await Swal.fire({ title: `Revoke ${c.number}?`, text: 'Verification will show it as revoked. The record is kept.', input: 'text', inputLabel: 'Reason', showCancelButton: true, confirmButtonText: 'Revoke', confirmButtonColor: '#DC2626', inputValidator: (v) => (!v ? 'Give a reason' : undefined) }); if (r.isConfirmed) await run(() => revokeCertificate(c.id, r.value), 'Revoked'); }}><BlockIcon fontSize="small" /></IconButton></Tooltip>}</Box>} />
       <CertificateDialog cert={view} onClose={() => setView(null)} />
       <FormDialog open={issue} title="Issue a certificate" initial={{ template_id: templates[0]?.id, category: 'course' }} onClose={() => setIssue(false)} submitLabel="Issue"
         fields={[{ name: 'student_id', label: 'Student', type: 'select', options: rows('users').filter((u) => u.user_type === 'student' && u.status === 'active').map((u) => ({ value: u.id, label: `${u.full_name} · ${u.roll_number}` })), required: true },

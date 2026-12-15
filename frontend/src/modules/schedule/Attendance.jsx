@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Alert, Box, Button, Grid2 as Grid, IconButton, MenuItem, Paper, Tab, Tabs, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import EventAvailableIcon from '@mui/icons-material/EventAvailable';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
@@ -295,7 +295,7 @@ export function AttendanceStudent() {
               {Array.from({ length: daysIn }, (_, i) => {
                 const ds = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`, st = byDate[ds];
                 const bg = { present: '#6C47FF', late: '#F5A623', leave: '#22B573', absent: '#EF4444' }[st];
-                return <Box key={ds} sx={{ py: 0.8, borderRadius: '50%', fontSize: 13, fontWeight: ds === today() ? 700 : 500, bgcolor: bg || (holidays.has(ds) ? '#ECFDF5' : 'transparent'), color: bg ? '#fff' : 'text.primary', outline: ds === today() ? '2px solid #6C47FF' : 'none' }}>{i + 1}</Box>;
+                return <Box key={ds} sx={{ py: 0.75, borderRadius: 1.5, fontSize: 13, fontWeight: ds === today() ? 700 : 500, bgcolor: bg || (holidays.has(ds) ? '#ECFDF5' : 'transparent'), color: bg ? '#fff' : 'text.primary', outline: ds === today() ? '2px solid #6C47FF' : 'none', outlineOffset: -2 }}>{i + 1}</Box>;
               })}
             </Box>
             <Box display="flex" gap={2} justifyContent="center" mt={2} flexWrap="wrap">{[['Present', '#6C47FF'], ['Late', '#F5A623'], ['Leave', '#22B573'], ['Absent', '#EF4444']].map(([l, c]) => <Box key={l} display="flex" alignItems="center" gap={0.5}><Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: c }} /><Typography variant="caption">{l}</Typography></Box>)}</Box>

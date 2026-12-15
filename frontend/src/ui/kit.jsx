@@ -39,7 +39,6 @@ export function PageHeader({ icon, title, subtitle, quote, art = 'books', action
       )}
       <Box component={motion.div} variants={rise} sx={{ flexGrow: 1, minWidth: 220 }}>
         <Typography variant="h4" sx={{ fontSize: { xs: 21, sm: 24, md: 27 }, lineHeight: 1.2 }}>{title}</Typography>
-        {subtitle && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, lineHeight: 1.45 }}>{subtitle}</Typography>}
       </Box>
       {actions && <Box component={motion.div} variants={rise} sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', flexShrink: 0 }}>{actions}</Box>}
       {quote && (
@@ -69,7 +68,7 @@ export function StatGrid({ items }) {
         const p = PALETTE[i % PALETTE.length];
         return (
           <MPaper key={s.label} variants={rise} {...hoverLift} className="spotlight" onMouseMove={spot} sx={{ p: { xs: 1.5, md: 2 }, display: 'flex', alignItems: 'center', gap: { xs: 1.25, md: 1.6 }, minWidth: 0, cursor: 'default', position: 'relative', overflow: 'hidden',
-            '&:hover .stat-icon': { transform: 'scale(1.12) rotate(-8deg)' }, '&::before': { content: '""', position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, bgcolor: s.color || p.color, transform: 'scaleY(0)', transition: 'transform .3s', transformOrigin: 'bottom' }, '&:hover::before': { transform: 'scaleY(1)' } }}>
+            '&:hover .stat-icon': { transform: 'scale(1.08)' } }}>
             <Box className="stat-icon" sx={{ transition: 'transform .35s cubic-bezier(.22,1,.36,1)', width: { xs: 40, md: 48 }, height: { xs: 40, md: 48 }, '& svg': { fontSize: { xs: 20, md: 24 } }, borderRadius: '50%', bgcolor: s.color || p.color, color: '#fff', display: 'grid', placeItems: 'center', flexShrink: 0, boxShadow: `0 8px 16px ${(s.color || p.color)}40` }}>{s.icon}</Box>
             <Box sx={{ flexGrow: 1, minWidth: 0 }}>
               <Typography variant="body2" color="text.secondary" fontWeight={500} title={s.label} sx={{ fontSize: { xs: 12.5, md: 14 }, lineHeight: 1.3, whiteSpace: { xs: 'normal', md: 'nowrap' }, overflow: 'hidden', textOverflow: 'ellipsis', display: { xs: '-webkit-box', md: 'block' }, WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{s.label}</Typography>

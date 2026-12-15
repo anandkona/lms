@@ -1,5 +1,6 @@
-﻿import React, { useState } from 'react';
-import { Alert, Box, Button, Grid2 as Grid, LinearProgress, TextField, Typography } from '@mui/material';
+import React, { useState } from 'react';
+import { Alert, Box, Button, Grid2 as Grid, IconButton, LinearProgress, TextField, Tooltip as MuiTooltip, Typography } from '@mui/material';
+import RateReviewIcon from '@mui/icons-material/RateReview';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import WorkIcon from '@mui/icons-material/Work';
 import DescriptionIcon from '@mui/icons-material/Description';
@@ -39,7 +40,7 @@ export function ReadinessStudent() {
         { label: 'Readiness score', value: `${rd.score}%`, sub: rd.tier, icon: <RocketLaunchIcon /> }, { label: 'Tier', value: `${tierIdx + 1} / ${TIERS.length}`, sub: rd.tier, icon: <WorkIcon /> },
         { label: 'Mock interviews', value: r?.mock_interviews ?? 0, icon: <RecordVoiceOverIcon /> }, { label: 'Resume score', value: `${Math.min(100, resumeScore)} / 100`, icon: <DescriptionIcon /> },
       ]} />
-      <Grid container spacing={2}>
+      <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, md: 4 }}><Section title="Skill readiness overview">
           <Box height={260}><ResponsiveContainer><RadarChart data={AREAS.map(([k, l]) => ({ area: l, v: r?.[k] || 0 }))}><PolarGrid /><PolarAngleAxis dataKey="area" tick={{ fontSize: 12 }} /><PolarRadiusAxis domain={[0, 100]} tick={false} /><Radar dataKey="v" stroke="#6C47FF" fill="#6C47FF" fillOpacity={0.25} /></RadarChart></ResponsiveContainer></Box>
         </Section></Grid>
@@ -70,8 +71,8 @@ export function ReadinessStudent() {
         </Section></Grid>
         <Grid size={{ xs: 12, md: 5 }}><Section title="Mock interviews">{rows('mock_interviews').filter((m) => m.student_id === user.id).map((m) => <Box key={m.id} py={0.8} borderBottom="1px solid" borderColor="divider"><Typography variant="body2" fontWeight={600}>{m.type} · {m.score}/100 · {m.interviewer}</Typography><Typography variant="caption" color="text.secondary">{m.at} · {m.feedback}</Typography></Box>)}</Section>
           <Box mt={2.5} /><Section title="Readiness tier"><Ring value={rd.score} label={rd.tier} />
-          <Box mt={2}>{TIERS.map((t, i) => <Box key={t} display="flex" alignItems="center" gap={1} py={0.4}><CheckCircleIcon fontSize="small" color={i <= tierIdx ? 'success' : 'disabled'} /><Typography variant="body2" fontWeight={i === tierIdx ? 600 : 400}>{t}</Typography></Box>)}</Box>
-        </Section></Grid>
+            <Box mt={2}>{TIERS.map((t, i) => <Box key={t} display="flex" alignItems="center" gap={1} py={0.4}><CheckCircleIcon fontSize="small" color={i <= tierIdx ? 'success' : 'disabled'} /><Typography variant="body2" fontWeight={i === tierIdx ? 600 : 400}>{t}</Typography></Box>)}</Box>
+          </Section></Grid>
       </Grid>
     </Box>
   );
@@ -87,6 +88,7 @@ export function ReadinessStaff() {
   const dist = TIERS.map((t) => ({ t, n: list.filter((s) => s.tier === t).length }));
   const [mock, setMock] = useState(null);
   const [rev, setRev] = useState(null);
+  const [expandedGaps, setExpandedGaps] = useState({});
   return (
     <Box>
       <PageHeader icon={<RocketLaunchIcon />} title="Placement Readiness" subtitle="Aggregated aptitude, technical, coding and communication scores, tiers and skill gaps" quote="Every student placement-ready." art="target" />
@@ -96,8 +98,8 @@ export function ReadinessStaff() {
       </Grid>
       <DataTable rows={list} exportName="readiness" filters={[{ key: 'tier', label: 'Tier', options: TIERS }, { key: 'department', label: 'Dept', options: [...new Set(list.map((s) => s.department))] }]}
         columns={[{ key: 'full_name', label: 'Student' }, { key: 'roll_number', label: 'Roll no.' }, { key: 'department', label: 'Dept' }, ...AREAS.map(([k, l]) => ({ key: k, label: l, value: (s) => s.r?.[k] ?? 0 })),
-          { key: 'score', label: 'Score', render: (s) => <Meter value={s.score} /> }, { key: 'tier', label: 'Tier', render: (s) => <StatusChip status={['Placement Ready', 'Advanced'].includes(s.tier) ? 'approved' : 'pending'} label={s.tier} /> }, { key: 'mocks', label: 'Mock interviews', value: (s) => s.r?.mock_interviews || 0 }, { key: 'gaps', label: 'Skill gaps', wrap: true }]}
-        actions={role !== 'hod' ? (s) => <Box display="flex" gap={1} justifyContent="flex-end"><Button size="small" onClick={() => setMock(s)}>Mock interview</Button><Button size="small" onClick={() => setRev(s)}>Review</Button></Box> : undefined} />
+        { key: 'score', label: 'Score', render: (s) => <Meter value={s.score} /> }, { key: 'tier', label: 'Tier', render: (s) => <StatusChip status={['Placement Ready', 'Advanced'].includes(s.tier) ? 'approved' : 'pending'} label={s.tier} /> }, { key: 'mocks', label: 'Mock interviews', value: (s) => s.r?.mock_interviews || 0 }, { key: 'gaps', label: 'Skill gaps', render: (s) => { const open = Boolean(expandedGaps[s.id]); return s.gaps ? <Typography variant="body2" noWrap={!open} onClick={(e) => { e.stopPropagation(); setExpandedGaps((p) => ({ ...p, [s.id]: !p[s.id] })); }} sx={{ maxWidth: open ? 260 : 140, cursor: 'pointer', '&:hover': { color: 'primary.main' } }}>{s.gaps}</Typography> : '—'; } }]}
+        actions={role !== 'hod' ? (s) => <Box display="flex" gap={0.5} justifyContent="flex-end"><MuiTooltip title="Mock interview"><IconButton size="small" color="primary" onClick={() => setMock(s)}><RecordVoiceOverIcon fontSize="small" /></IconButton></MuiTooltip><MuiTooltip title="Review"><IconButton size="small" onClick={() => setRev(s)}><RateReviewIcon fontSize="small" /></IconButton></MuiTooltip></Box> : undefined} />
       <FormDialog open={Boolean(mock)} title={`Record mock interview · ${mock?.full_name}`} initial={{ type: 'Technical' }} onClose={() => setMock(null)} submitLabel="Save"
         fields={[{ name: 'type', label: 'Interview type', type: 'select', options: ['Technical', 'HR', 'Group discussion', 'Managerial'], half: true }, { name: 'score', label: 'Score (0–100)', type: 'number', min: 0, max: 100, required: true, half: true }, { name: 'feedback', label: 'Feedback for the student', type: 'textarea', required: true }]}
         onSubmit={async (f) => { if (!await confirm({ title: 'Save this mock interview?', text: 'It updates the communication score and readiness tier.', ok: 'Save' })) return; await recordMockInterview({ ...f, student_id: mock.id }); notify('Recorded'); setMock(null); }} />

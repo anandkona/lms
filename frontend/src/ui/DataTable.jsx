@@ -35,16 +35,19 @@ export default function DataTable({ title, columns, rows, filters = [], actions,
   }, [rows, q, f, sort, columns, filters]);
 
   const visible = shown.slice(page * size, page * size + size);
-  const cols = actions ? [...columns, { key: '__actions', label: 'Actions', align: 'right', render: actions, nosort: true }] : columns;
+  const snoCol = { key: '__sno', label: 'S.No', nosort: true, render: (_r, idx) => page * size + idx + 1 };
+  const cols = actions ? [snoCol, ...columns, { key: '__actions', label: 'Actions', align: 'right', render: actions, nosort: true }] : [snoCol, ...columns];
 
   return (
     <Paper sx={{ p: 2.5 }}>
       <Box display="flex" alignItems="center" gap={1.5} flexWrap="wrap" mb={2}>
         {title && <Typography variant="h6" fontSize={17} sx={{ mr: 'auto' }}>{title}</Typography>}
-        <TextField size="small" placeholder="Search…" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} sx={{ minWidth: 220, flex: title ? '0 1 260px' : 1 }}
+        <TextField size="small" placeholder="Search…" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} sx={{ minWidth: 200, flex: title ? '0 1 260px' : 1, '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
           slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
         {filters.map((fl) => (
-          <TextField key={fl.key} select size="small" label={fl.label} value={f[fl.key] ?? ''} onChange={(e) => { setF({ ...f, [fl.key]: e.target.value }); setPage(0); }} sx={{ minWidth: 150 }}>
+          <TextField key={fl.key} select size="small" label={fl.label} value={f[fl.key] ?? ''} onChange={(e) => { setF({ ...f, [fl.key]: e.target.value }); setPage(0); }}
+            slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
+            sx={{ minWidth: 140, '& .MuiOutlinedInput-root': { borderRadius: 2 } }}>
             <MenuItem value="">All</MenuItem>
             {fl.options.filter((o) => o != null && o !== '' && (typeof o !== 'object' || o.value != null)).map((o) => { const v = typeof o === 'object' ? o.value : o, l = typeof o === 'object' ? o.label : o; return <MenuItem key={v} value={v}>{l}</MenuItem>; })}
           </TextField>
@@ -72,7 +75,7 @@ export default function DataTable({ title, columns, rows, filters = [], actions,
               {visible.map((r, i) => (
                 <TableRow key={r.id ?? i} hover onClick={onRowClick ? () => onRowClick(r) : undefined} sx={onRowClick ? { cursor: 'pointer' } : undefined}>
                   {cols.map((c) => {
-                    const v = c.render ? c.render(r) : val(c, r) ?? '—';
+                    const v = c.render ? c.render(r, i) : val(c, r) ?? '—';
                     // short values stay on one line; long text wraps so the table fits without scrolling
                     const short = c.nowrap || (typeof v !== 'object' && String(v).length <= 22);
                     return <TableCell key={c.key} align={c.align} onClick={c.key === '__actions' ? (e) => e.stopPropagation() : undefined} sx={{ whiteSpace: short ? 'nowrap' : 'normal', overflowWrap: 'break-word' }}>{v}</TableCell>;

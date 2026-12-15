@@ -1,9 +1,12 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, Grid2 as Grid, MenuItem, Paper, Step, StepLabel, Stepper, Switch, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, Grid2 as Grid, IconButton, MenuItem, Paper, Step, StepLabel, Stepper, Switch, TextField, Tooltip, Typography } from '@mui/material';
 import QuizIcon from '@mui/icons-material/Quiz';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import FactCheckIcon from '@mui/icons-material/FactCheck';
+import ReplayIcon from '@mui/icons-material/Replay';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import DescriptionIcon from '@mui/icons-material/Description';
 import PeopleIcon from '@mui/icons-material/People';
@@ -35,6 +38,7 @@ export default function Assessments() {
   const attempts = rows('attempts');
   const batches = rows('batches');
   const [re, setRe] = React.useState(null);
+  const [expandedBatches, setExpandedBatches] = React.useState({});
 
   const advance = async (a) => {
     const next = LIFECYCLE[LIFECYCLE.indexOf(a.status) + 1];
@@ -55,25 +59,25 @@ export default function Assessments() {
       <DataTable exportName="assessments" rows={list}
         filters={[{ key: 'status', label: 'Status', options: LIFECYCLE }, { key: 'type', label: 'Type', options: Object.entries(TYPE).map(([v, l]) => ({ value: v, label: l })) }]}
         columns={[
-          { key: 'title', label: 'Assessment', render: (a) => <Box><Typography variant="body2" fontWeight={600}>{a.title}</Typography><Typography variant="caption" color="text.secondary">{find('courses', a.course_id)?.title}</Typography></Box> },
-          { key: 'type', label: 'Type', value: (a) => TYPE[a.type], render: (a) => <Chip size="small" label={TYPE[a.type]} variant="outlined" color="primary" /> },
-          { key: 'window', label: 'Window', value: (a) => a.start_at, render: (a) => <Typography variant="body2">{dateTime12(a.start_at)}<br /><Typography component="span" variant="caption" color="text.secondary">to {dateTime12(a.end_at)}</Typography></Typography> },
+          { key: 'title', label: 'Assessment', render: (a) => <Typography variant="body2" fontWeight={600}>{a.title}</Typography> },
+          { key: 'course', label: 'Course', value: (a) => find('courses', a.course_id)?.title || '—' },
+          { key: 'type', label: 'Type', value: (a) => TYPE[a.type], render: (a) => <Chip size="small" label={TYPE[a.type]} sx={{ borderRadius: 1, bgcolor: 'rgba(108,71,255,.1)', color: '#6C47FF', fontWeight: 600 }} /> },
           { key: 'duration', label: 'Duration', value: (a) => `${a.duration} min` }, { key: 'q', label: 'Questions', value: (a) => a.question_ids.length },
-          { key: 'batches', label: 'Batches', value: (a) => a.batch_ids.map((b) => batches.find((x) => x.id === b)?.name).join(', ') },
+          { key: 'batches', label: 'Batches', value: (a) => a.batch_ids.map((b) => batches.find((x) => x.id === b)?.name).join(', '), render: (a) => { const text = a.batch_ids.map((b) => batches.find((x) => x.id === b)?.name).filter(Boolean).join(', '); const open = Boolean(expandedBatches[a.id]); return text ? <Typography variant="body2" noWrap={!open} onClick={(e) => { e.stopPropagation(); setExpandedBatches((s) => ({ ...s, [a.id]: !s[a.id] })); }} sx={{ maxWidth: open ? 260 : 140, cursor: 'pointer', '&:hover': { color: 'primary.main' } }}>{text}</Typography> : '—'; } },
           { key: 'attempts', label: 'Attempts', value: (a) => attempts.filter((t) => t.assessment_id === a.id && t.status !== 'in_progress').length },
           { key: 'status', label: 'Stage', render: (a) => <StatusChip status={a.status} /> },
           { key: 'results', label: 'Results', value: (a) => (a.results_released ? 'released' : 'not released'), render: (a) => <StatusChip status={a.results_released ? 'released' : 'draft'} label={a.results_released ? 'Released' : 'Not released'} /> },
         ]}
         actions={write ? (a) => (
-          <Box display="flex" gap={1} justifyContent="flex-end">
-            {['draft', 'scheduled'].includes(a.status) && <Button size="small" startIcon={<EditIcon />} onClick={() => navigate(`${base}/assessments/${a.id}/edit`)}>Edit</Button>}
-            {a.status !== 'closed' && <Button size="small" variant="outlined" endIcon={<ArrowForwardIcon />} onClick={() => advance(a)}>{LIFECYCLE[LIFECYCLE.indexOf(a.status) + 1].replace('_', ' ')}</Button>}
-            {['completed', 'closed'].includes(a.status) && !a.results_released && <Button size="small" variant="contained" onClick={() => navigate(`${base}/evaluation`)}>Evaluate</Button>}
-            {['published', 'in_progress'].includes(a.status) && <Button size="small" onClick={() => setRe(a)}>Re-attempt</Button>}
+          <Box display="flex" gap={0.5} justifyContent="flex-end">
+            {['draft', 'scheduled'].includes(a.status) && <Tooltip title="Edit"><IconButton size="small" onClick={() => navigate(`${base}/assessments/${a.id}/edit`)}><EditIcon fontSize="small" /></IconButton></Tooltip>}
+            {a.status !== 'closed' && <Tooltip title={`Move to ${LIFECYCLE[LIFECYCLE.indexOf(a.status) + 1].replace('_', ' ')}`}><IconButton size="small" color="primary" onClick={() => advance(a)}><ArrowForwardIcon fontSize="small" /></IconButton></Tooltip>}
+            {['completed', 'closed'].includes(a.status) && !a.results_released && <Tooltip title="Evaluate"><IconButton size="small" color="secondary" onClick={() => navigate(`${base}/evaluation`)}><FactCheckIcon fontSize="small" /></IconButton></Tooltip>}
+            {['published', 'in_progress'].includes(a.status) && <Tooltip title="Grant re-attempt"><IconButton size="small" onClick={() => setRe(a)}><ReplayIcon fontSize="small" /></IconButton></Tooltip>}
           </Box>) : undefined} />
       <FormDialog open={Boolean(re)} title={`Grant a re-attempt · ${re?.title}`} initial={{}} onClose={() => setRe(null)} submitLabel="Grant"
         fields={[{ name: 'student_id', label: 'Student', type: 'select', options: rows('users').filter((u) => u.user_type === 'student' && u.status === 'active' && (re?.batch_ids.includes(u.batch_id) || (re?.student_ids || []).includes(u.id))).map((u) => ({ value: u.id, label: `${u.full_name} · ${u.roll_number}` })), required: true },
-          { name: 'reason', label: 'Reason (kept in the attempt history)', type: 'textarea', required: true }]}
+        { name: 'reason', label: 'Reason (kept in the attempt history)', type: 'textarea', required: true }]}
         onSubmit={async (f) => { if (!await confirm({ title: `Give ${userName(Number(f.student_id))} one more attempt?`, ok: 'Grant' })) return; await grantReattempt(re.id, f.student_id, f.reason); notify('Re-attempt granted'); setRe(null); }} />
     </Box>
   );
@@ -159,7 +163,7 @@ export function AssessmentBuilder() {
         {step === 3 && (
           <Box>
             {[['Title', a.title], ['Type', TYPE[a.type]], ['Course', find('courses', a.course_id)?.title], ['Departments', (a.department_codes || []).join(', ') || '—'], ['Batches', a.batch_ids.map((b) => rows('batches').find((x) => x.id === b)?.name).join(', ') || '—'], ['Sections', a.sectioned ? [...new Set(chosen.map((q) => q.subject))].join(' → ') : 'None'], ['Questions', `${a.question_ids.length} · ${total} marks`], ['Pass mark', `${a.pass_percentage ?? 40}% (${Math.ceil(total * (a.pass_percentage ?? 40) / 100)} marks)`], ['Sections', [...new Set(chosen.map((q) => q.subject))].join(', ')], ['Individual students', (a.student_ids || []).length || 'None'],
-              ['Duration', `${a.duration} min`], ['Attempts', a.attempts_allowed], ['Negative marking', a.negative_marking || 'None'], ['Randomized', a.randomize ? 'Yes' : 'No'], ['Window', `${dateTime12(a.start_at)} → ${dateTime12(a.end_at)}`]].map(([k, v]) => (
+            ['Duration', `${a.duration} min`], ['Attempts', a.attempts_allowed], ['Negative marking', a.negative_marking || 'None'], ['Randomized', a.randomize ? 'Yes' : 'No'], ['Window', `${dateTime12(a.start_at)} → ${dateTime12(a.end_at)}`]].map(([k, v]) => (
               <Box key={k} display="flex" gap={2} py={0.9} borderBottom="1px solid" borderColor="divider"><Typography sx={{ width: 160 }} color="text.secondary" variant="body2">{k}</Typography><Typography variant="body2" fontWeight={500}>{v}</Typography></Box>
             ))}
           </Box>

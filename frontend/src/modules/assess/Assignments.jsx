@@ -1,7 +1,8 @@
-﻿import React, { useState } from 'react';
-import { Box, Button, Chip, Dialog, DialogContent, DialogTitle, Grid2 as Grid, Paper, Tab, Tabs, TextField, Typography } from '@mui/material';
+import React, { useState } from 'react';
+import { Box, Button, Chip, Dialog, DialogContent, DialogTitle, Grid2 as Grid, IconButton, Paper, Tab, Tabs, TextField, Tooltip, Typography } from '@mui/material';
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import AddIcon from '@mui/icons-material/Add';
+import FactCheckIcon from '@mui/icons-material/FactCheck';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import StarIcon from '@mui/icons-material/Star';
@@ -25,6 +26,7 @@ export function AssignmentsStaff() {
   const [form, setForm] = useState(null);
   const [open, setOpen] = useState(null);
   const [g, setG] = useState(null);
+  const [expandedTitle, setExpandedTitle] = useState({});
   let list = rows('assignments');
   if (role === 'faculty') list = list.filter((a) => a.created_by === user.id || find('courses', a.course_id)?.faculty_id === user.id);
   const subs = rows('submissions').filter((s) => !s.superseded);
@@ -38,24 +40,27 @@ export function AssignmentsStaff() {
         { label: 'To grade', value: subs.filter((s) => s.status === 'submitted' && list.some((a) => a.id === s.assignment_id)).length, icon: <ScheduleIcon /> }, { label: 'Late submissions', value: subs.filter((s) => s.late).length, icon: <StarIcon /> },
       ]} />
       <DataTable rows={list} exportName="assignments"
-        columns={[{ key: 'title', label: 'Assignment', render: (a) => <Box><Typography variant="body2" fontWeight={600}>{a.title}</Typography><Typography variant="caption" color="text.secondary">{find('courses', a.course_id)?.title}</Typography></Box> },
-          { key: 'due_at', label: 'Due' }, { key: 'mode', label: 'Submit as', value: (a) => MODE[a.mode] }, { key: 'max_marks', label: 'Marks' },
-          { key: 'rules', label: 'Rules', value: (a) => `${a.allow_late ? 'Late OK' : 'No late'} · ${a.allow_resubmit ? 'Resubmit OK' : 'Single submission'}` },
-          { key: 'subs', label: 'Submissions', value: (a) => subs.filter((s) => s.assignment_id === a.id).length }]}
-        actions={(a) => <Button size="small" variant="outlined" onClick={() => setOpen(a)}>Submissions</Button>} />
+        columns={[{ key: 'title', label: 'Assignment', render: (a) => { const isOpen = Boolean(expandedTitle[a.id]); return <Typography variant="body2" fontWeight={600} noWrap={!isOpen} onClick={(e) => { e.stopPropagation(); setExpandedTitle((s) => ({ ...s, [a.id]: !s[a.id] })); }} sx={{ maxWidth: isOpen ? 280 : 160, cursor: 'pointer', '&:hover': { color: 'primary.main' } }}>{a.title}</Typography>; } },
+        { key: 'course', label: 'Course', value: (a) => find('courses', a.course_id)?.title || '—' },
+        { key: 'due_at', label: 'Due', nowrap: true }, { key: 'mode', label: 'Submit as', value: (a) => MODE[a.mode], nowrap: true }, { key: 'max_marks', label: 'Marks', align: 'center' },
+        { key: 'rules', label: 'Rules', value: (a) => `${a.allow_late ? 'Late OK' : 'No late'} · ${a.allow_resubmit ? 'Resubmit OK' : 'Single submission'}` },
+        { key: 'subs', label: 'Submissions', align: 'center', value: (a) => subs.filter((s) => s.assignment_id === a.id).length }]}
+        actions={(a) => <Tooltip title="View submissions"><IconButton size="small" color="primary" onClick={() => setOpen(a)}><FactCheckIcon fontSize="small" /></IconButton></Tooltip>} />
       <FormDialog open={Boolean(form)} title="New assignment" initial={form || {}} onClose={() => setForm(null)} submitLabel="Publish"
         fields={[{ name: 'title', label: 'Title', required: true }, { name: 'description', label: 'Instructions', type: 'textarea', required: true },
-          { name: 'course_id', label: 'Course', type: 'select', options: courses.map((c) => ({ value: c.id, label: c.title })), required: true, half: true },
-          { name: 'batch_ids', label: 'Batches', type: 'multiselect', options: rows('batches').map((b) => ({ value: b.id, label: b.name })), required: true, half: true },
-          { name: 'due_at', label: 'Due', type: 'datetime', required: true, half: true }, { name: 'mode', label: 'Submit as', type: 'select', options: Object.entries(MODE).map(([v, l]) => ({ value: v, label: l })), required: true, half: true },
-          { name: 'allowed_types', label: 'Allowed file types', type: 'multiselect', options: ['pdf', 'docx', 'pptx', 'zip', 'xlsx', 'jpg', 'png'], half: true }, { name: 'max_marks', label: 'Max marks', type: 'number', min: 1, max: 100, required: true, half: true }, { name: 'allow_late', label: 'Allow late submissions', type: 'checkbox', half: true }, { name: 'allow_resubmit', label: 'Allow resubmission', type: 'checkbox', half: true }]}
-        onSubmit={async (f) => { if (f.due_at < today()) throw new Error('The due date must be today or later'); if (!await confirm({ title: 'Publish this assignment?', text: 'Students in the chosen batches see it straight away.', ok: 'Publish' })) return;
-          await save('assignments', { ...f, course_id: Number(f.course_id), max_marks: Number(f.max_marks), status: 'published' }); notify('Assignment published'); setForm(null); }} />
-      <Dialog open={Boolean(open)} onClose={() => setOpen(null)} fullWidth maxWidth="lg">
+        { name: 'course_id', label: 'Course', type: 'select', options: courses.map((c) => ({ value: c.id, label: c.title })), required: true, half: true },
+        { name: 'batch_ids', label: 'Batches', type: 'multiselect', options: rows('batches').map((b) => ({ value: b.id, label: b.name })), required: true, half: true },
+        { name: 'due_at', label: 'Due', type: 'datetime', required: true, half: true }, { name: 'mode', label: 'Submit as', type: 'select', options: Object.entries(MODE).map(([v, l]) => ({ value: v, label: l })), required: true, half: true },
+        { name: 'allowed_types', label: 'Allowed file types', type: 'multiselect', options: ['pdf', 'docx', 'pptx', 'zip', 'xlsx', 'jpg', 'png'], half: true }, { name: 'max_marks', label: 'Max marks', type: 'number', min: 1, max: 100, required: true, half: true }, { name: 'allow_late', label: 'Allow late submissions', type: 'checkbox', half: true }, { name: 'allow_resubmit', label: 'Allow resubmission', type: 'checkbox', half: true }]}
+        onSubmit={async (f) => {
+          if (f.due_at < today()) throw new Error('The due date must be today or later'); if (!await confirm({ title: 'Publish this assignment?', text: 'Students in the chosen batches see it straight away.', ok: 'Publish' })) return;
+          await save('assignments', { ...f, course_id: Number(f.course_id), max_marks: Number(f.max_marks), status: 'published' }); notify('Assignment published'); setForm(null);
+        }} />
+      <Dialog open={Boolean(open)} onClose={() => setOpen(null)} fullWidth maxWidth="md" sx={{ '& .MuiDialog-container': { alignItems: 'center', justifyContent: 'center' } }}>
         {open && (<><DialogTitle sx={{ fontWeight: 600 }}>{open.title}</DialogTitle><DialogContent dividers>
           <DataTable rows={subs.filter((s) => s.assignment_id === open.id)} empty="No submissions yet."
             columns={[{ key: 'student', label: 'Student', value: (s) => userName(s.student_id) }, { key: 'submitted_at', label: 'Submitted', render: (s) => <>{s.submitted_at} {s.late && <Chip size="small" color="warning" label="Late" />}</> },
-              { key: 'answer', label: 'Answer', wrap: true, value: (s) => s.file_name || s.content }, { key: 'version', label: 'Version' }, { key: 'marks', label: 'Marks', value: (s) => (s.marks == null ? '—' : `${s.marks}/${open.max_marks}`) }, { key: 'status', label: 'Status', render: (s) => <StatusChip status={s.status} /> }]}
+            { key: 'answer', label: 'Answer', wrap: true, value: (s) => s.file_name || s.content }, { key: 'version', label: 'Version' }, { key: 'marks', label: 'Marks', value: (s) => (s.marks == null ? '—' : `${s.marks}/${open.max_marks}`) }, { key: 'status', label: 'Status', render: (s) => <StatusChip status={s.status} /> }]}
             actions={write ? (s) => <Button size="small" onClick={() => setG(s)}>{s.marks == null ? 'Grade' : 'Regrade'}</Button> : undefined} />
         </DialogContent></>)}
       </Dialog>
@@ -116,8 +121,10 @@ export function AssignmentsStudent() {
       </Grid>
       <FormDialog open={Boolean(sub)} title={`Submit · ${sub?.title}`} initial={{}} onClose={() => setSub(null)} submitLabel="Submit"
         fields={sub?.mode === 'project' ? [{ name: 'content', label: 'Repository / demo link (https://…)', required: true }, { name: 'file_name', label: `Project report file (${(sub?.allowed_types || ['pdf']).join(', ')})`, required: true }] : sub?.mode === 'file' ? [{ name: 'file_name', label: `File name (${(sub?.allowed_types || ['pdf', 'docx', 'zip']).join(', ')})`, required: true, help: 'Files are stored outside the web root once the backend is connected' }] : sub?.mode === 'link' ? [{ name: 'content', label: 'Link (https://…)', required: true }] : [{ name: 'content', label: 'Your answer', type: 'textarea', required: true }]}
-        onSubmit={async (f) => { const types = sub.allowed_types?.length ? sub.allowed_types : null; if (f.file_name && types && !types.includes(String(f.file_name).split('.').pop().toLowerCase())) throw new Error(`Allowed file types: ${types.join(', ')}`); const late = new Date() > new Date(sub.due_at.replace(' ', 'T')); if (!await confirm({ title: 'Submit this assignment?', text: `${late ? 'The deadline has passed, so it is marked late. ' : ''}${sub.allow_resubmit ? 'You can resubmit later.' : 'You cannot change it after submitting.'}`, ok: 'Submit' })) return;
-          await submitAssignment(sub.id, f); notify('Submitted'); setSub(null); }} />
+        onSubmit={async (f) => {
+          const types = sub.allowed_types?.length ? sub.allowed_types : null; if (f.file_name && types && !types.includes(String(f.file_name).split('.').pop().toLowerCase())) throw new Error(`Allowed file types: ${types.join(', ')}`); const late = new Date() > new Date(sub.due_at.replace(' ', 'T')); if (!await confirm({ title: 'Submit this assignment?', text: `${late ? 'The deadline has passed, so it is marked late. ' : ''}${sub.allow_resubmit ? 'You can resubmit later.' : 'You cannot change it after submitting.'}`, ok: 'Submit' })) return;
+          await submitAssignment(sub.id, f); notify('Submitted'); setSub(null);
+        }} />
     </Box>
   );
 }
