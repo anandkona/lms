@@ -10,9 +10,9 @@ final class UserRepository extends BaseRepository
     public function findByEmail(string $email): ?array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT * FROM users WHERE email = :email AND deleted_at IS NULL LIMIT 1'
+            'SELECT * FROM users WHERE lower(email) = lower(:email) AND deleted_at IS NULL ORDER BY id LIMIT 1'
         );
-        $stmt->execute(['email' => $email]);
+        $stmt->execute(['email' => trim($email)]);
         $row = $stmt->fetch();
         return $row ?: null;
     }

@@ -28,6 +28,11 @@ final class CollegeController
             Response::error('email, password, full_name, and valid user_type are required', 422);
         }
 
+        $phone = trim((string)$request->input('phone', ''));
+        if ($phone !== '' && !\App\Core\Validator::isPhone($phone)) {
+            Response::error('Phone number must be a valid 10-digit mobile number', 422);
+        }
+
         try {
             $id = (new UserService())->createUser($request->body);
             Response::json(['ok' => true, 'user_id' => $id], 201);

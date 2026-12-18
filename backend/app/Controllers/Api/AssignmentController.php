@@ -12,6 +12,11 @@ final class AssignmentController
 {
     public function listAssignments(Request $request): never
     {
+        if (\App\Services\FacultyScope::applies()) { // a trainer sees only the assignments they gave or that belong to their courses
+            $stmt = Database::connection()->prepare('SELECT * FROM assignments WHERE college_id = :cid AND (created_by = :me OR course_id IN (' . \App\Services\FacultyScope::COURSES . ')) ORDER BY id DESC');
+            $stmt->execute(['cid' => TenantContext::requireCollegeId(), 'me' => (int)TenantContext::userId()]);
+            Response::json(['ok' => true, 'data' => $stmt->fetchAll()]);
+        }
         $stmt = Database::connection()->prepare('SELECT * FROM assignments WHERE college_id = :cid ORDER BY id DESC');
         $stmt->execute(['cid' => TenantContext::requireCollegeId()]);
         Response::json(['ok' => true, 'data' => $stmt->fetchAll()]);

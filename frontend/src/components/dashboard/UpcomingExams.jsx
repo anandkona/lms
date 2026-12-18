@@ -23,7 +23,7 @@ export default function UpcomingExams() {
         {exams.map((ex) => (
           <Box key={ex.title} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.5, borderRadius: 2, bgcolor: '#f9fafb' }}>
             <Box display="flex" alignItems="center" gap={1.5}>
-              <Box sx={{ width: 36, height: 36, borderRadius: 2, bgcolor: '#F3F0FF', color: BRAND_BLUE, display: 'grid', placeItems: 'center' }}>
+              <Box sx={{ width: 36, height: 36, borderRadius: 2, bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(79,70,229,.14)' : 'rgba(99,102,241,.12)'), color: BRAND_BLUE, display: 'grid', placeItems: 'center' }}>
                 {ex.icon}
               </Box>
               <Box>

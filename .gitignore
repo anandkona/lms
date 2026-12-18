@@ -22,3 +22,12 @@ backups/
 .DS_Store
 Thumbs.db
 storage/backups/
+
+# outgoing mail account typed in Platform Settings (contains a password)
+storage/mail.json
+
+# uploaded lesson files, submissions and generated certificates (live data, not source code)
+storage/materials/
+storage/submissions/
+storage/certificates/
+lms-frontend/tests/.*.mjs

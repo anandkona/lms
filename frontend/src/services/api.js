@@ -36,9 +36,11 @@ api.interceptors.request.use(async (config) => {
    419 (token no longer matches, e.g. after signing in on another tab) → fetch a fresh token and retry once.
    401 (the session really ended) → tell the app, which signs out and asks the user to sign in again. */
 export const SESSION_EXPIRED = 'agnes:session-expired';
+/* the server answers a stale or missing CSRF token with 403 and { csrf: true } (older servers: 419) */
+export const isCsrfFailure = (status, body) => status === 419 || (status === 403 && Boolean(body?.csrf || /csrf/i.test(String(body?.error || ''))));
 api.interceptors.response.use(undefined, async (error) => {
   const { config, response } = error;
-  if (response?.status === 419 && config && !config._csrfRetried) {
+  if (isCsrfFailure(response?.status, response?.data) && config && !config._csrfRetried) {
     config._csrfRetried = true;
     await initCsrf();
     config.headers['X-CSRF-Token'] = csrfToken;
@@ -55,7 +57,7 @@ export async function csrfFetch(url, init = {}) {
   if (!csrfToken) await initCsrf();
   const go = () => fetch(url, { credentials: 'include', ...init, headers: { ...(init.headers || {}), 'X-CSRF-Token': csrfToken } });
   let res = await go();
-  if (res.status === 419) { await initCsrf(); res = await go(); }
+  if (res.status === 419 || (res.status === 403 && isCsrfFailure(403, await res.clone().json().catch(() => null)))) { await initCsrf(); res = await go(); }
   if (res.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED));
   return res;
 }

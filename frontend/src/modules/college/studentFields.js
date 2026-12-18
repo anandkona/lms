@@ -1,6 +1,8 @@
 ﻿/* Every detail a college keeps for a student, in groups. Used by the admin add/edit form,
    the admin "view student" panel and the student's own profile page. */
 
+import { validateField } from '../../ui/validation';
+
 export const GENDERS = ['Male', 'Female', 'Other', 'Prefer not to say'];
 export const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 export const CATEGORIES = ['General', 'OBC', 'SC', 'ST', 'EWS', 'Other'];
@@ -12,10 +14,10 @@ export const STUDENT_SECTIONS = (batches = [], depts = []) => [
     key: 'personal', title: 'Personal details', edit: 'student',
     fields: [
       { name: 'full_name', label: 'Full name', required: true, half: true },
-      { name: 'email', label: 'College email (login)', type: 'email', required: true, half: true, staffOnly: true },
-      { name: 'phone', label: 'Mobile number', half: true, pattern: /^[+\d][\d\s-]{7,15}$/ },
-      { name: 'alt_phone', label: 'Alternate mobile', half: true, pattern: /^[+\d][\d\s-]{7,15}$/ },
-      { name: 'personal_email', label: 'Personal email', type: 'email', half: true },
+      { name: 'email', label: 'College email', type: 'email', required: true, half: true, staffOnly: true },
+      { name: 'phone', label: 'Mobile number', required: true, half: true },
+      { name: 'alt_phone', label: 'Alternate mobile', half: true },
+      { name: 'personal_email', label: 'Personal email (code is sent here)', type: 'email', half: true },
       { name: 'dob', label: 'Date of birth', type: 'date', half: true },
       { name: 'gender', label: 'Gender', type: 'select', options: GENDERS, half: true },
       { name: 'blood_group', label: 'Blood group', type: 'select', options: BLOOD, half: true },
@@ -32,7 +34,7 @@ export const STUDENT_SECTIONS = (batches = [], depts = []) => [
     fields: [
       { name: 'father_name', label: "Father's name", half: true }, { name: 'mother_name', label: "Mother's name", half: true },
       { name: 'guardian_name', label: 'Guardian name (if different)', half: true }, { name: 'guardian_relation', label: 'Relation', half: true },
-      { name: 'guardian_phone', label: 'Parent / guardian mobile', half: true, pattern: /^[+\d][\d\s-]{7,15}$/ },
+      { name: 'guardian_phone', label: 'Parent / guardian mobile', half: true },
       { name: 'guardian_email', label: 'Parent / guardian email', type: 'email', half: true },
       { name: 'guardian_occupation', label: 'Occupation', half: true },
     ],
@@ -40,14 +42,14 @@ export const STUDENT_SECTIONS = (batches = [], depts = []) => [
   {
     key: 'academic', title: 'Academic details', edit: 'staff', lockedNote: 'Academic details are managed by your college.',
     fields: [
-      { name: 'roll_number', label: 'Roll number / Student ID', required: true, half: true },
+      { name: 'roll_number', label: 'Roll number (login User ID)', required: true, half: true },
       { name: 'admission_number', label: 'Admission number', half: true },
-      { name: 'programme', label: 'Programme', type: 'select', options: PROGRAMMES, half: true },
+      { name: 'programme', label: 'Course', type: 'select', options: PROGRAMMES, required: true, half: true },
       { name: 'department', label: 'Department', type: 'select', options: depts, required: true, half: true },
       { name: 'branch', label: 'Branch / specialisation', half: true },
       { name: 'batch_id', label: 'Batch', type: 'select', options: batches.map((b) => ({ value: b.id, label: b.name })), required: true, half: true },
       { name: 'admission_year', label: 'Admission year', type: 'number', min: 2000, max: 2100, half: true },
-      { name: 'year', label: 'Current year', type: 'select', options: ['1', '2', '3', '4', '5'], half: true },
+      { name: 'year', label: 'Academic year (current year of study)', type: 'select', options: ['1', '2', '3', '4', '5'], required: true, half: true },
       { name: 'semester', label: 'Semester', type: 'select', options: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], half: true },
       { name: 'section', label: 'Section', type: 'select', options: ['A', 'B', 'C', 'D', 'E'], half: true },
       { name: 'cgpa', label: 'CGPA', type: 'number', min: 0, max: 10, step: 0.01, half: true },
@@ -88,6 +90,7 @@ export function checkStudent(f, sections) {
       if (fd.pattern && !fd.pattern.test(String(v).trim())) return `${fd.label}: check the format`;
       if (fd.url && !/^https?:\/\/\S+\.\S+/.test(v)) return `${fd.label}: start with https://`;
       if (fd.type === 'number' && ((fd.min != null && +v < fd.min) || (fd.max != null && +v > fd.max))) return `${fd.label} must be between ${fd.min} and ${fd.max}`;
+      const problem = validateField({ ...fd, required: false }, v, f); if (problem) return `${fd.label}: ${problem}`;
     }
   }
   if (f.dob && new Date(f.dob) > new Date()) return 'Date of birth cannot be in the future';
@@ -107,7 +110,6 @@ export function profileCompletion(u, sections) {
 /* ---------------- Faculty / trainers ---------------- */
 export const DESIGNATIONS = ['Professor', 'Associate Professor', 'Assistant Professor', 'Senior Trainer', 'Trainer', 'Lab Instructor', 'Visiting Faculty'];
 export const EMPLOYMENT = ['Full-time', 'Part-time', 'Contract', 'Visiting'];
-const PHONE = /^[+\d][\d\s-]{7,15}$/;
 
 export const FACULTY_SECTIONS = (depts = []) => [
   {
@@ -115,8 +117,8 @@ export const FACULTY_SECTIONS = (depts = []) => [
     fields: [
       { name: 'full_name', label: 'Full name (with title)', required: true, half: true },
       { name: 'email', label: 'College email (login)', type: 'email', required: true, half: true, staffOnly: true },
-      { name: 'phone', label: 'Mobile number', half: true, pattern: PHONE },
-      { name: 'alt_phone', label: 'Alternate mobile', half: true, pattern: PHONE },
+      { name: 'phone', label: 'Mobile number', half: true },
+      { name: 'alt_phone', label: 'Alternate mobile', half: true },
       { name: 'personal_email', label: 'Personal email', type: 'email', half: true },
       { name: 'dob', label: 'Date of birth', type: 'date', half: true },
       { name: 'gender', label: 'Gender', type: 'select', options: GENDERS, half: true },
@@ -159,7 +161,7 @@ export const FACULTY_SECTIONS = (depts = []) => [
     key: 'contact', title: 'Emergency & online', edit: 'self',
     fields: [
       { name: 'emergency_name', label: 'Emergency contact name', half: true }, { name: 'emergency_relation', label: 'Relation', half: true },
-      { name: 'emergency_phone', label: 'Emergency contact mobile', half: true, pattern: PHONE },
+      { name: 'emergency_phone', label: 'Emergency contact mobile', half: true },
       { name: 'linkedin', label: 'LinkedIn URL', half: true, url: true },
       { name: 'google_scholar', label: 'Google Scholar URL', half: true, url: true },
       { name: 'website', label: 'Website / portfolio', half: true, url: true },
@@ -177,8 +179,8 @@ export const ADMIN_SECTIONS = () => [
     key: 'personal', title: 'Personal details', edit: 'self',
     fields: [
       { name: 'full_name', label: 'Full name', required: true, half: true },
-      { name: 'phone', label: 'Mobile number', half: true, pattern: PHONE },
-      { name: 'alt_phone', label: 'Alternate mobile', half: true, pattern: PHONE },
+      { name: 'phone', label: 'Mobile number', half: true },
+      { name: 'alt_phone', label: 'Alternate mobile', half: true },
       { name: 'personal_email', label: 'Personal email', type: 'email', half: true },
       { name: 'dob', label: 'Date of birth', type: 'date', half: true },
       { name: 'gender', label: 'Gender', type: 'select', options: GENDERS, half: true },
@@ -199,7 +201,7 @@ export const ADMIN_SECTIONS = () => [
     key: 'contact', title: 'Emergency & online', edit: 'self',
     fields: [
       { name: 'emergency_name', label: 'Emergency contact name', half: true }, { name: 'emergency_relation', label: 'Relation', half: true },
-      { name: 'emergency_phone', label: 'Emergency contact mobile', half: true, pattern: PHONE },
+      { name: 'emergency_phone', label: 'Emergency contact mobile', half: true },
       { name: 'linkedin', label: 'LinkedIn URL', half: true, url: true },
     ],
   },

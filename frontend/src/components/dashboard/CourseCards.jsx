@@ -8,10 +8,10 @@ import MemoryIcon from '@mui/icons-material/Memory';
 import { BRAND_BLUE, BRAND_NAVY } from '../../theme/theme';
 
 const courses = [
-  { title: 'Web Technologies', progress: 80, bg: '#1e40af', bar: '#10b981', icon: <CodeIcon /> },
-  { title: 'Database Management Systems', progress: 65, bg: '#7c3aed', bar: '#7c3aed', icon: <StorageIcon /> },
+  { title: 'Web Technologies', progress: 80, bg: '#3730A3', bar: '#10b981', icon: <CodeIcon /> },
+  { title: 'Database Management Systems', progress: 65, bg: '#4338CA', bar: '#4338CA', icon: <StorageIcon /> },
   { title: 'Data Structures', progress: 70, bg: '#16a34a', bar: '#16a34a', icon: <AccountTreeIcon /> },
-  { title: 'Computer Networks', progress: 50, bg: '#f59e0b', bar: '#f59e0b', icon: <MemoryIcon /> },
+  { title: 'Computer Networks', progress: 50, bg: '#F43F5E', bar: '#F43F5E', icon: <MemoryIcon /> },
 ];
 
 export default function CourseCards() {

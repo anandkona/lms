@@ -26,6 +26,14 @@ final class SuperAdminController
             Response::error('code, name, and email are required', 422);
         }
 
+        $phone = trim((string)$request->input('phone', ''));
+        if ($phone !== '' && !\App\Core\Validator::isPhone($phone)) {
+            Response::error('Phone number must be a valid 10-digit mobile number', 422);
+        }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            Response::error('Enter a valid college email address', 422);
+        }
+
         $res = (new CollegeService())->onboard($request->body);
         Response::json(['ok' => true, 'data' => $res], 201);
     }
@@ -84,10 +92,18 @@ final class SuperAdminController
 
     public function listAuditLogs(Request $request): never
     {
-        $rows = \App\Core\Database::connection()->query(
+        /* the Super Admin sees the whole platform; anyone else with audit access only their own college's entries */
+        $me = \App\Core\Auth::user();
+        $own = ($me['user_type'] ?? '') !== 'super_admin';
+        if ($own && empty($me['college_id'])) {
+            Response::error('Forbidden', 403);
+        }
+        $st = \App\Core\Database::connection()->prepare(
             'SELECT id, college_id, actor_user_id, action_type, target_table, target_record_id, ip_address, created_at
-             FROM audit_logs ORDER BY id DESC LIMIT 100'
-        )->fetchAll();
+             FROM audit_logs' . ($own ? ' WHERE college_id = :cid' : '') . ' ORDER BY id DESC LIMIT 100'
+        );
+        $st->execute($own ? ['cid' => (int)$me['college_id']] : []);
+        $rows = $st->fetchAll();
         Response::json(['ok' => true, 'data' => $rows]);
     }
 }

@@ -31,6 +31,11 @@ final class AcademicRepository extends BaseRepository
 
     public function listBatches(): array
     {
+        if (\App\Services\FacultyScope::applies()) { // a trainer sees only the batches they teach
+            $stmt = $this->pdo()->prepare('SELECT * FROM batches WHERE college_id = :cid AND deleted_at IS NULL AND id IN (' . \App\Services\FacultyScope::BATCHES . ') ORDER BY id DESC');
+            $stmt->execute(['cid' => $this->collegeId(), 'me' => (int)\App\Core\TenantContext::userId()]);
+            return $stmt->fetchAll();
+        }
         $stmt = $this->pdo()->prepare('SELECT * FROM batches WHERE college_id = :cid AND deleted_at IS NULL ORDER BY id DESC');
         $stmt->execute(['cid' => $this->collegeId()]);
         return $stmt->fetchAll();

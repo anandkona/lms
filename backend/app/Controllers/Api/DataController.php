@@ -6,8 +6,11 @@ namespace App\Controllers\Api;
 use App\Core\Auth;
 use App\Core\Database;
 use App\Core\QuotaGuard;
+use App\Core\Validator;
 use App\Core\Request;
 use App\Core\Response;
+use App\Services\ConflictException;
+use App\Services\ConflictService;
 use PDO;
 use RuntimeException;
 
@@ -40,6 +43,9 @@ final class DataController
     /** tables students do not receive at all */
     private const STUDENT_HIDDEN = ['audit', 'license_history', 'webhooks', 'backups', 'message_templates'];
     /** platform tables: only the Super Admin writes them */
+    /** what the Super Admin may change: the platform itself, colleges and their first admin; never a college's academic data */
+    private const SUPER_WRITE = ['colleges', 'plans', 'users', 'tickets', 'platform_announcements', 'platform_settings', 'backups', 'license_history', 'audit', 'notifications', 'user_prefs', 'login_sessions', 'ai_usage'];
+
     private const PLATFORM = ['plans', 'platform_settings', 'platform_announcements', 'backups'];
     /** tables only a College Admin (or Super Admin) writes inside a college */
     private const ADMIN_ONLY = ['college_settings', 'license_history', 'webhooks', 'certificate_templates'];
@@ -69,23 +75,87 @@ final class DataController
     private array $newUsers = [];
     private ?string $firstPasswordHash = null;
 
+    /** column → the table it points to; the record it names must belong to the same college */
+    private const REFS = ['batch_id' => 'batches', 'batch_ids' => 'batches', 'course_id' => 'courses', 'prerequisites' => 'courses', 'student_id' => 'users', 'student_ids' => 'users',
+        'faculty_id' => 'users', 'department_id' => 'departments', 'programme_id' => 'programmes', 'year_id' => 'years', 'assessment_id' => 'assessments', 'assignment_id' => 'assignments',
+        'attempt_id' => 'attempts', 'session_id' => 'sessions', 'attendance_id' => 'attendance', 'question_ids' => 'questions'];
+    /** what only a trainer or admin may set on a student's own records: [column => value a new record must have] */
+    private const STUDENT_LOCKED = ['submissions' => ['marks' => '', 'feedback' => '', 'graded_by' => '', 'status' => 'submitted'],
+        'reevaluations' => ['new_score' => '', 'status' => 'pending'], 'corrections' => ['status' => 'pending']];
+
+    /** ids being sent in this request, per app table (a record may point to one created alongside it) */
+    private array $incoming = [];
+    /** rows of this request by table, so a college row can be checked against its own history snapshot */
+    private array $incomingRows = [];
+
+    /** students created in this request: they get an activation e-mail */
+    private array $newStudents = [];
+
+    /** duplicate values already accepted in this request */
+    private array $seenValues = [];
+
     public function __construct()
     {
         $this->pdo = Database::connection();
         $this->meta = json_decode((string)file_get_contents(dirname(__DIR__, 3) . '/config/app_tables.json'), true) ?: [];
     }
 
+    /** In the last 30 days of access, each college's admin gets one notification a day. It is created the first time anyone
+        of that college (or the Super Admin) opens the app that day; a failure here must never stop the app loading. */
+    private function expiryAlerts(array $me): void
+    {
+        try {
+            $own = $me['college_id'] !== null;
+            $st = $this->pdo->prepare("INSERT INTO notifications (college_id, audience, title, body, type, created_at, read_by)
+                SELECT c.id, 'college_admin',
+                    CASE WHEN c.ends_at::text::date = CURRENT_DATE THEN 'Your access ends today'
+                         ELSE 'Your access ends in ' || (c.ends_at::text::date - CURRENT_DATE) || ' day(s)' END,
+                    'Access for ' || c.name || ' ends on ' || c.ends_at::text || '. After that the college is put on hold. Contact Agnes IT Solutions to add more time.',
+                    'expiry', NOW(), '[]'
+                FROM colleges c
+                WHERE c.deleted_at IS NULL AND COALESCE(c.status, 'active') NOT IN ('suspended', 'archived')
+                    AND NULLIF(c.ends_at::text, '') IS NOT NULL AND c.ends_at::text::date BETWEEN CURRENT_DATE AND CURRENT_DATE + 30"
+                . ($own ? ' AND c.id = :c' : '') . "
+                    AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.college_id = c.id AND n.type = 'expiry' AND n.created_at::date = CURRENT_DATE)");
+            $st->execute($own ? ['c' => $me['college_id']] : []);
+        } catch (\PDOException $e) {
+            error_log('expiry alerts: ' . $e->getMessage());
+        }
+    }
+
     public function bootstrap(Request $request): never
     {
         $me = $this->me();
+        Response::json(['ok' => true, 'user_id' => $me['id'], 'data' => $this->payload($me)]);
+    }
+
+    /** everything the signed-in person may read, in one database round trip. Also used by sign-in, which returns it
+        with the login answer so the browser does not have to ask again (each request costs a network round trip). */
+    public function payload(array $me): array
+    {
+        /* the expiry reminder is a write: once per session and day is enough, not on every 30-second refresh */
+        if (($_SESSION['expiry_checked'] ?? '') !== date('Y-m-d') && in_array($me['user_type'], ['college_admin', 'super_admin'], true)) {
+            $this->expiryAlerts($me);
+            $_SESSION['expiry_checked'] = date('Y-m-d');
+        }
         /* one round trip: every readable table as a JSON array in one row */
         $parts = [];
         $args = [];
         foreach ($this->meta as $app => $m) {
             $where = $this->readFilter($app, $m, $me, $args);
+            /* the two history tables grow without limit and made up ~75% of the sign-in download: send only the newest rows
+               (the app shows the latest audit entries, and each person's 8 latest sign-in sessions) */
+            $from = $this->q($m['table']) . ' x' . ($where ? ' WHERE ' . $where : '');
+            if ($where !== null && $app === 'audit') {
+                $from = '(SELECT * FROM ' . $from . ' ORDER BY x.created_at DESC, x.id DESC LIMIT 300) x';
+            } elseif ($where !== null && $app === 'login_sessions') {
+                $t = $this->q($m['table']);
+                $from = '(SELECT * FROM ' . $t . ' x WHERE ' . ($where ? '(' . $where . ') AND ' : '')
+                    . 'x.id IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY id DESC) AS rn FROM ' . $t . ') r WHERE rn <= 8)) x';
+            }
             $parts[] = $where === null
                 ? "'[]'::json AS " . $this->q($app)
-                : '(SELECT COALESCE(json_agg(x ORDER BY ' . ($app === 'audit' ? 'x.created_at DESC, x.id DESC' : 'x.id') . "), '[]'::json) FROM " . $this->q($m['table']) . ' x' . ($where ? ' WHERE ' . $where : '') . ') AS ' . $this->q($app);
+                : '(SELECT COALESCE(json_agg(x ORDER BY ' . ($app === 'audit' ? 'x.created_at DESC, x.id DESC' : 'x.id') . "), '[]'::json) FROM " . $from . ') AS ' . $this->q($app);
         }
         $st = $this->pdo->prepare('SELECT ' . implode(', ', $parts));
         $st->execute($args);
@@ -136,7 +206,7 @@ final class DataController
             $out['audit'][$i]['actor'] ??= $names[$a['actor_id'] ?? 0] ?? ($a['actor_id'] === $me['id'] ? $me['full_name'] : 'system');
             $out['audit'][$i]['target'] ??= isset($a['target_table']) ? $a['target_table'] . '#' . $a['target_record_id'] : '';
         }
-        Response::json(['ok' => true, 'user_id' => $me['id'], 'data' => $out]);
+        return $out;
     }
 
     public function sync(Request $request): never
@@ -149,6 +219,14 @@ final class DataController
         $saved = 0;
         try {
             Database::transaction(function () use ($changes, $me, $request, &$saved): void {
+                foreach ($changes as $app => $list) {
+                    foreach (is_array($list) ? $list : [] as $r) {
+                        if (is_array($r) && isset($r['id'])) {
+                            $this->incoming[$app][(int)$r['id']] = true;
+                            $this->incomingRows[$app][] = $r;
+                        }
+                    }
+                }
                 foreach ($this->meta as $app => $m) { // parent tables first (config order)
                     $rows = $changes[$app] ?? [];
                     if (!$rows) {
@@ -175,10 +253,26 @@ final class DataController
                     }
                 }
             });
+        } catch (ConflictException $e) { // a booking clashes: nothing was saved; the app shows the details
+            Response::json(['ok' => false, 'error' => $e->getMessage(), 'conflicts' => $e->conflicts], 409);
         } catch (RuntimeException $e) {
             Response::error($e->getMessage(), 403);
         }
+        $this->inviteNewStudents();
         Response::json(['ok' => true, 'saved' => $saved]);
+    }
+
+    /** after the save is committed; a mail problem must not undo it (the College Admin can send the invitation again) */
+    private function inviteNewStudents(): void
+    {
+        $service = $this->newStudents ? new \App\Services\StudentAuthService() : null;
+        foreach (array_slice($this->newStudents, 0, \App\Core\Mailer::configured() ? 25 : 500) as $id) { // a large import is not held up by the mail server
+            try {
+                $service->invite($id);
+            } catch (\Throwable $e) {
+                error_log("invitation for user $id: " . $e->getMessage());
+            }
+        }
     }
 
     /* ---------------------------------------------------------------- exams (graded on the server) */
@@ -395,11 +489,32 @@ final class DataController
         }
         if ($role === 'faculty') { // exams, attempts, assignments and submissions of their own courses only
             $args['me'] = $me['id'];
+            $args['meArr'] = '[' . (int)$me['id'] . ']';
             $mine = "SELECT id FROM courses WHERE college_id = :cid AND faculty_id = :me";
+            /* the trainer's own batches, classes and students (see FacultyScope): other batches, students, classes and registers are not sent at all */
+            $batches = \App\Services\FacultyScope::BATCHES;
+            $students = \App\Services\FacultyScope::STUDENTS;
             $exams = "SELECT id FROM assessments WHERE college_id = :cid AND (created_by = :me OR course_id IN ($mine))";
             $tasks = "SELECT id FROM assignments WHERE college_id = :cid AND (created_by = :me OR course_id IN ($mine))";
-            if ($app === 'assessments') {
-                $where[] = "(x.created_by = :me OR x.course_id IN ($mine))";
+            if ($app === 'users') {
+                $where[] = "(x.user_type <> 'student' OR x.batch_id IN ($batches))";
+            } elseif ($app === 'batches') {
+                $where[] = "x.id IN ($batches)";
+            } elseif ($app === 'batch_courses') {
+                $where[] = "(x.batch_id IN ($batches) OR x.course_id IN ($mine))";
+            } elseif ($app === 'sessions') {
+                $where[] = 'x.faculty_id = :me';
+            } elseif ($app === 'courses') { // the courses they teach, and the courses of assessment requests sent to them
+                $where[] = "(x.faculty_id = :me OR x.id IN (SELECT course_id FROM assessments WHERE college_id = :cid AND (extra->'assigned_to') @> CAST(:meArr AS jsonb)))";
+            } elseif ($app === 'attendance') {
+                $where[] = 'x.session_id IN (' . \App\Services\FacultyScope::SESSIONS . ')';
+            } elseif (in_array($app, ['readiness', 'resumes', 'mock_interviews', 'certificates', 'corrections', 'transfers'], true)) {
+                $where[] = "x.student_id IN ($students)";
+            } elseif ($app === 'training_groups') {
+                return null; // groups can mix students from any department; not part of a trainer's screens
+            }
+            if ($app === 'assessments') { // plus the assessment requests the College Admin assigned to them (kept in the extra JSON)
+                $where[] = "(x.created_by = :me OR x.course_id IN ($mine) OR (x.extra->'assigned_to') @> CAST(:meArr AS jsonb))";
             } elseif (in_array($app, ['attempts', 'reevaluations', 'reattempts'], true)) {
                 $where[] = "x.assessment_id IN ($exams)";
             } elseif ($app === 'assignments') {
@@ -452,6 +567,46 @@ final class DataController
         return $r[$col] ?? null;
     }
 
+    /** the extra JSON of a stored row as an array */
+    private function extraOf(?array $row): array
+    {
+        $x = $row['extra'] ?? null;
+        $x = is_string($x) ? json_decode($x, true) : $x;
+        return is_array($x) ? $x : [];
+    }
+
+    /** is this user one of the people an assessment request was sent to? */
+    private function isAssigned(?array $existing, array $me): bool
+    {
+        $list = $this->extraOf($existing)['assigned_to'] ?? [];
+        return is_array($list) && in_array((int)$me['id'], array_map('intval', $list), true);
+    }
+
+    /** an assigned HOD or trainer may only accept or reject a pending request, never change who it went to; only the one who accepted it works on it */
+    private function guardRequest(array $row, ?array $existing, array $me): void
+    {
+        if (!$existing) {
+            return;
+        }
+        $old = $this->extraOf($existing);
+        if (empty($old['assigned_to'])) {
+            return; // an ordinary assessment, not a request
+        }
+        foreach (['assigned_to', 'requested_by', 'requested_at'] as $k) {
+            if (array_key_exists($k, $row) && $this->norm($row[$k]) !== $this->norm($old[$k] ?? null)) {
+                throw new RuntimeException('Only the College Admin can change who an assessment request is assigned to');
+            }
+        }
+        $from = (string)($old['request_status'] ?? 'pending');
+        $to = (string)($row['request_status'] ?? $from);
+        if ($to !== $from && ($from !== 'pending' || !in_array($to, ['accepted', 'rejected'], true) || !$this->isAssigned($existing, $me))) {
+            throw new RuntimeException('This assessment request cannot be changed that way');
+        }
+        if ($from === 'accepted' && !empty($old['accepted_by']) && (int)$old['accepted_by'] !== (int)$me['id']) {
+            throw new RuntimeException('This assessment request was accepted by someone else');
+        }
+    }
+
     /** faculty may change only what belongs to the courses they teach (RBAC "S" scope) */
     private function guardFaculty(string $app, array $row, ?array $existing, array $me): void
     {
@@ -479,12 +634,14 @@ final class DataController
                 break;
             case 'assessments':
                 $own = $existing && (int)$existing['created_by'] === $me['id'];
-                if (!$own && !$ownCourse($val('course_id'))) {
+                $assigned = $this->isAssigned($existing, $me); // an assessment request the College Admin sent to this trainer
+                if (!$own && !$assigned && !$ownCourse($val('course_id'))) {
                     $deny('exams');
                 }
-                if ($existing && !$own && !$ownCourse($existing['course_id'] ?? null)) {
+                if ($existing && !$own && !$assigned && !$ownCourse($existing['course_id'] ?? null)) {
                     $deny('exams');
                 }
+                $this->guardRequest($row, $existing, $me);
                 break;
             case 'attempts':
             case 'reevaluations':
@@ -528,6 +685,13 @@ final class DataController
     /** the HOD schedules classes for their department's batches; everything else they only view */
     private function guardHod(string $app, array $row, ?array $existing, array $me): void
     {
+        if ($app === 'assessments') { // only the assessment requests assigned to this HOD
+            if (!$existing || !$this->isAssigned($existing, $me)) {
+                throw new RuntimeException('The HOD can only work on assessment requests assigned to them');
+            }
+            $this->guardRequest($row, $existing, $me);
+            return;
+        }
         if (!in_array($app, self::HOD_WRITE, true)) {
             throw new RuntimeException("The HOD can view $app but not change it");
         }
@@ -612,6 +776,17 @@ final class DataController
         $existing = $this->existing[$t][$id] ?? null;
 
         /* who may write what */
+        if ($role === 'super_admin' && !in_array($app, self::SUPER_WRITE, true)) {
+            throw new RuntimeException("The Super Admin does not manage $app; that belongs to each college");
+        }
+        $this->checkPhones($app, $row, $existing);
+        $this->checkFields($app, $m, $row, $existing);
+        if ($app === 'tickets' && !$existing && $role === 'college_admin') {
+            $this->checkSeatRequest($row, (int)$cid);
+        }
+        if ($app === 'colleges' && $role === 'super_admin') {
+            $this->checkCollege($row, $existing, $id);
+        }
         if (in_array($app, self::PLATFORM, true) && $role !== 'super_admin') {
             throw new RuntimeException("Only the Super Admin can change $app");
         }
@@ -621,7 +796,7 @@ final class DataController
                     throw new RuntimeException('You cannot change this college');
                 }
                 foreach (['status', 'plan_id', 'starts_at', 'ends_at', 'grace_until', 'max_students', 'max_faculty', 'max_admins', 'features', 'code'] as $k) {
-                    $row[$k] = $this->fromDb($existing[$k] ?? null, $this->types($t)[$k] ?? 'text'); // subscription and quota stay with the Super Admin
+                    $row[$k] = $this->fromDb($existing[$k] ?? null, $this->types($t)[$k] ?? 'text'); // access period and seats stay with the Super Admin
                 }
             } elseif ($m['tenant']) {
                 if ($existing && $existing['college_id'] !== null && (int)$existing['college_id'] !== $cid) {
@@ -663,6 +838,14 @@ final class DataController
         if ($app === 'users') {
             $row = $this->guardUser($row, $existing, $me);
         }
+        if ($role === 'student' && isset(self::STUDENT_LOCKED[$app])) {
+            $row = $this->lockResults($app, $m, $row, $existing);
+        }
+        if ($cid !== null && $m['tenant'] && $app !== 'audit') {
+            $old = $existing ? $this->toApp($m, $existing) : [];
+            $this->checkRefs($row, $old, (int)$cid);
+            $this->checkMarks($app, $row, $old);
+        }
         if ($app === 'audit') {
             if ($existing) {
                 return; // the audit trail is append-only
@@ -673,12 +856,403 @@ final class DataController
             $row['ip'] = $ip;
         }
 
+        if ($app === 'assessments' && $cid !== null) {
+            $this->checkAssessmentScope($row, $existing ? $this->toApp($m, $existing) : [], $me);
+        }
+        if ($app === 'sessions' || $app === 'assessments') {
+            $this->checkSchedule($app, $t, $row, $existing, $me, $id, $ip);
+        }
+
         $this->queue[$t][] = [$id, $row, (bool)$existing];
         $this->existing[$t][$id] ??= $row + ['id' => $id]; // a second copy of the same row in this request updates it
 
         if (!in_array($app, self::NO_AUDIT, true)) {
             $this->auditQueue[] = [$cid ?? ($row['college_id'] ?? null), $me['id'], $me['full_name'], $existing ? "$app.update" : "$app.create", $t, $id, "$t#$id", $ip];
         }
+    }
+
+    /**
+     * One department per assessment (request): the course, batches, individual students and the HODs / faculty it is sent to
+     * must all belong to that department, and a trainer or HOD may only use what their own assignments allow.
+     * Only fields that are new or changed are checked, so older records are never blocked.
+     */
+    private function checkAssessmentScope(array $row, array $old, array $me): void
+    {
+        $cid = (int)$me['college_id'];
+        $role = $me['user_type'];
+        $changed = fn(string $k) => array_key_exists($k, $row) && $this->norm($row[$k]) !== $this->norm($old[$k] ?? null);
+        $isNew = !$old;
+        $watch = ['department_codes', 'course_id', 'batch_ids', 'student_ids', 'assigned_to'];
+        if (!$isNew && !array_filter($watch, $changed)) {
+            return;
+        }
+        $merged = $row + $old;
+        $codes = array_values(array_filter(array_map('strval', (array)($merged['department_codes'] ?? [])), fn($c) => $c !== ''));
+        if (count($codes) > 1) {
+            throw new RuntimeException('Choose only one department for an assessment');
+        }
+        $isRequest = !empty($merged['assigned_to']);
+        if (!$codes) {
+            if ($isRequest && ($isNew || $changed('assigned_to'))) {
+                throw new RuntimeException('Choose the department for this assessment request');
+            }
+            return;
+        }
+        $dept = $codes[0];
+        $one = function (string $sql, array $args): array|false {
+            $st = $this->pdo->prepare($sql);
+            $st->execute($args);
+            return $st->fetch();
+        };
+        if (!$one('SELECT id FROM departments WHERE college_id = :c AND code = :d AND deleted_at IS NULL', ['c' => $cid, 'd' => $dept])) {
+            throw new RuntimeException('The selected department is not part of your college');
+        }
+        if ($role === 'hod' && $dept !== (string)$this->hodDepartment($me)) {
+            throw new RuntimeException('The HOD can only use their own department');
+        }
+        if ($role === 'faculty') {
+            $allowed = $this->pdo->prepare("SELECT department FROM courses WHERE college_id = :cid AND faculty_id = :me AND deleted_at IS NULL
+                UNION SELECT department FROM batches WHERE college_id = :cid AND deleted_at IS NULL AND id IN (" . \App\Services\FacultyScope::BATCHES . ")
+                UNION SELECT department FROM users WHERE id = :me");
+            $allowed->execute(['cid' => $cid, 'me' => $me['id']]);
+            if (!in_array($dept, array_map('strval', $allowed->fetchAll(PDO::FETCH_COLUMN)), true) && !$this->isAssigned($old, $me)) {
+                throw new RuntimeException('You are not assigned to that department');
+            }
+        }
+        if (($isNew || $changed('course_id') || $changed('department_codes')) && !empty($merged['course_id'])) {
+            $c = $one('SELECT department FROM courses WHERE id = :i AND college_id = :c AND deleted_at IS NULL', ['i' => (int)$merged['course_id'], 'c' => $cid]);
+            if (!$c || (string)$c['department'] !== $dept) {
+                throw new RuntimeException("The selected course does not belong to the $dept department");
+            }
+        }
+        if ($isNew || $changed('batch_ids') || $changed('department_codes') || $changed('course_id')) {
+            $linked = [];
+            if (!empty($merged['course_id'])) {
+                $links = $this->pdo->prepare('SELECT batch_id FROM batch_courses WHERE college_id = :c AND course_id = :i AND deleted_at IS NULL');
+                $links->execute(['c' => $cid, 'i' => (int)$merged['course_id']]);
+                $linked = array_map('intval', $links->fetchAll(PDO::FETCH_COLUMN));
+            }
+            $mineBatches = $role === 'faculty' ? \App\Services\FacultyScope::batchIds() : null;
+            foreach ((array)($merged['batch_ids'] ?? []) as $b) {
+                $r = $one('SELECT department FROM batches WHERE id = :i AND college_id = :c AND deleted_at IS NULL', ['i' => (int)$b, 'c' => $cid]);
+                if (!$r || (string)$r['department'] !== $dept) {
+                    throw new RuntimeException("A selected batch does not belong to the $dept department");
+                }
+                if ($linked && !in_array((int)$b, $linked, true)) {
+                    throw new RuntimeException('A selected batch is not taught this course');
+                }
+                if ($mineBatches !== null && !in_array((int)$b, $mineBatches, true) && !$this->isAssigned($old, $me)) {
+                    throw new RuntimeException('A selected batch is not one of your batches');
+                }
+            }
+        }
+        if ($isNew || $changed('assigned_to') || $changed('department_codes')) {
+            foreach ((array)($merged['assigned_to'] ?? []) as $u) {
+                $r = $one("SELECT user_type FROM users WHERE id = :i AND college_id = :c AND deleted_at IS NULL AND status = 'active'
+                    AND (department = :d OR id IN (SELECT faculty_id FROM courses WHERE college_id = :c AND department = :d AND deleted_at IS NULL AND faculty_id IS NOT NULL))", ['i' => (int)$u, 'c' => $cid, 'd' => $dept]);
+                if (!$r || !in_array($r['user_type'], ['hod', 'faculty'], true)) {
+                    throw new RuntimeException("Every person the request is sent to must be an active HOD or faculty of the $dept department");
+                }
+            }
+        }
+        if ($isNew || $changed('student_ids') || $changed('department_codes')) {
+            $mineStudents = $role === 'faculty' ? \App\Services\FacultyScope::studentIds() : null;
+            foreach ((array)($merged['student_ids'] ?? []) as $sid) {
+                $r = $one("SELECT department FROM users WHERE id = :i AND college_id = :c AND user_type = 'student' AND deleted_at IS NULL", ['i' => (int)$sid, 'c' => $cid]);
+                if (!$r || (string)$r['department'] !== $dept) {
+                    throw new RuntimeException("A selected student does not belong to the $dept department");
+                }
+                if ($mineStudents !== null && !in_array((int)$sid, $mineStudents, true)) {
+                    throw new RuntimeException('A selected student is not one of your students');
+                }
+            }
+        }
+    }
+
+    /** students cannot grade themselves or approve their own requests */
+    private function lockResults(string $app, array $m, array $row, ?array $existing): array
+    {
+        $old = $existing ? $this->toApp($m, $existing) : null;
+        foreach (self::STUDENT_LOCKED[$app] as $col => $fresh) {
+            if ($old !== null) {
+                if (array_key_exists($col, $row)) {
+                    $row[$col] = $old[$col] ?? null; // keep what the trainer set
+                }
+            } elseif ((string)($row[$col] ?? '') !== '' && (string)$row[$col] !== $fresh) {
+                throw new RuntimeException('Students cannot set ' . str_replace('_', ' ', $col));
+            }
+        }
+        return $row;
+    }
+
+    /** every batch, course, person… that is newly picked must exist and belong to this college */
+    private function checkRefs(array $row, array $old, int $cid): void
+    {
+        foreach (self::REFS as $col => $app) {
+            if (!array_key_exists($col, $row) || !isset($this->meta[$app]) || $this->norm($old[$col] ?? null) === $this->norm($row[$col])) {
+                continue;
+            }
+            $name = str_replace('_', ' ', preg_replace('/_ids?$/', '', $col));
+            foreach (array_diff((array)$row[$col], (array)($old[$col] ?? [])) as $ref) {
+                if ($ref === null || $ref === '' || (string)$ref === '0' || isset($this->incoming[$app][(int)$ref])) {
+                    continue;
+                }
+                $found = is_numeric($ref) ? $this->findRaw($this->meta[$app]['table'], (int)$ref) : null;
+                if (!$found || (($found['college_id'] ?? null) !== null && (int)$found['college_id'] !== $cid)) {
+                    throw new RuntimeException("The selected $name is not part of your college");
+                }
+                if (in_array($col, ['student_id', 'student_ids'], true) && ($found['user_type'] ?? '') !== 'student') {
+                    throw new RuntimeException('The selected person is not a student');
+                }
+            }
+        }
+    }
+
+    /** awarded marks and scores stay between 0 and the most that can be earned */
+    private function checkMarks(string $app, array $row, array $old): void
+    {
+        $changed = fn(string $col) => array_key_exists($col, $row) && $row[$col] !== null && $row[$col] !== '' && $this->norm($old[$col] ?? null) !== $this->norm($row[$col]);
+        $within = function (mixed $v, float $max, string $what): void {
+            if (!is_numeric($v) || (float)$v < 0 || (float)$v > $max) {
+                throw new RuntimeException("$what must be between 0 and $max");
+            }
+        };
+        $merged = $row + $old;
+        if ($app === 'submissions' && $changed('marks')) {
+            $within($row['marks'], (float)$this->rawField('assignments', $merged['assignment_id'] ?? 0, 'max_marks'), 'Marks');
+        }
+        if ($app === 'attempts') {
+            foreach (['score', 'auto_score'] as $col) {
+                if ($changed($col)) {
+                    $within($row[$col], (float)($merged['max_score'] ?? 0), 'Score');
+                }
+            }
+            if ($changed('manual_marks')) {
+                foreach ((array)$row['manual_marks'] as $qid => $v) {
+                    $within($v, (float)($this->rawField('questions', (int)$qid, 'marks') ?: 1), 'Marks for a question');
+                }
+            }
+        }
+        if ($app === 'reevaluations' && $changed('new_score')) {
+            $within($row['new_score'], (float)$this->rawField('assessment_attempts', $merged['attempt_id'] ?? 0, 'max_score'), 'The new score');
+        }
+        if ($app === 'mock_interviews' && $changed('score')) {
+            $within($row['score'], 100, 'Interview score');
+        }
+    }
+
+    /** format, range, required and duplicate rules for the values being added or changed (old untouched data is left alone) */
+    private function checkFields(string $app, array $m, array $row, ?array $existing): void
+    {
+        if (!isset(Validator::REQUIRED[$app])) {
+            return;
+        }
+        $old = $existing ? $this->toApp($m, $existing) : [];
+        $merged = $row + $old;
+        $college = $this->me()['college_id'] ?? ($merged['college_id'] ?? null);
+        foreach ($row as $col => $v) {
+            if (!is_string($col) || ($existing && $this->norm($old[$col] ?? null) === $this->norm($v))) {
+                continue;
+            }
+            if (in_array($col, Validator::REQUIRED[$app], true) && trim((string)(is_scalar($v) ? $v : '')) === '') {
+                throw new RuntimeException(ucfirst(str_replace('_', ' ', $col)) . ' is required');
+            }
+            if ($problem = Validator::fieldProblem($app, $col, $v, $merged)) {
+                throw new RuntimeException($problem);
+            }
+            if (in_array($col, Validator::UNIQUE[$app] ?? [], true) && is_scalar($v) && trim((string)$v) !== '' && isset($m['columns'][$col])) {
+                $value = mb_strtolower(trim((string)$v));
+                $key = "$app|$col|$college|$value";
+                $sql = "SELECT 1 FROM {$this->q($m['table'])} WHERE lower(trim({$this->q($m['columns'][$col])})) = :v AND id <> :id AND deleted_at IS NULL";
+                $args = ['v' => $value, 'id' => (int)$row['id']];
+                if ($m['tenant'] && $college !== null) {
+                    $sql .= ' AND college_id = :c';
+                    $args['c'] = (int)$college;
+                }
+                $st = $this->pdo->prepare("$sql LIMIT 1");
+                $st->execute($args);
+                if (isset($this->seenValues[$key]) || $st->fetchColumn()) {
+                    throw new RuntimeException(ucfirst(str_replace('_', ' ', $col)) . ' "' . trim((string)$v) . '" is already used');
+                }
+                $this->seenValues[$key] = true;
+            }
+        }
+        if (in_array($app, ['years', 'semesters'], true) && (array_key_exists('starts_at', $row) || array_key_exists('ends_at', $row))
+            && !empty($merged['starts_at']) && !empty($merged['ends_at']) && (string)$merged['ends_at'] <= (string)$merged['starts_at']) {
+            throw new RuntimeException('The end date must be after the start date');
+        }
+    }
+
+    /** every phone column that is being set or changed must be a real 10-digit mobile number */
+    private function checkPhones(string $app, array $row, ?array $existing): void
+    {
+        foreach ($row as $col => $v) {
+            if (!is_string($col) || !Validator::isPhoneColumn($col) || !is_string($v) || trim($v) === '') {
+                continue;
+            }
+            if ($existing && (string)($existing[$col] ?? '') === $v) {
+                continue; // unchanged old data is not re-judged
+            }
+            if (!Validator::isPhone($v)) {
+                throw new RuntimeException('Phone number must be a valid 10-digit mobile number (' . str_replace('_', ' ', $col) . ')');
+            }
+        }
+    }
+
+    /** a new "Seat request: +N kind …" ticket needs a sensible number, and only one of each kind may be waiting */
+    private function checkSeatRequest(array $row, int $cid): void
+    {
+        $subject = (string)($row['subject'] ?? '');
+        if (!str_starts_with($subject, 'Seat request:')) {
+            return;
+        }
+        if (!preg_match('/^Seat request: \+([1-9]\d{0,5}) (students|faculty \/ hod|college admins) /', $subject, $m)) {
+            throw new RuntimeException('A seat request needs a whole number of extra seats, at least 1');
+        }
+        if ((int)$m[1] > 100000) {
+            throw new RuntimeException('A seat request can ask for at most 100000 seats');
+        }
+        $st = $this->pdo->prepare("SELECT COUNT(*) FROM tickets WHERE college_id = :c AND deleted_at IS NULL AND COALESCE(status, 'open') <> 'resolved' AND subject LIKE :s");
+        $st->execute(['c' => $cid, 's' => "Seat request: +% {$m[2]} %"]);
+        if ((int)$st->fetchColumn() > 0) {
+            throw new RuntimeException("A request for more {$m[2]} is already waiting for an answer");
+        }
+    }
+
+    /** college rows written by the Super Admin: valid dates, a sensible subscription and quotas that never drop below seats in use */
+    private function checkCollege(array $row, ?array $existing, int $id): void
+    {
+        $merged = $row + ($existing ?? []);
+        /* A renewal or seat change arrives with a history row that holds the values the Super Admin was looking at ("previous").
+           If the college has changed since (another admin saved first), refuse: nothing is saved and the screen reloads. */
+        if ($existing) {
+            $cols = ['max_students' => 'prev_students', 'max_faculty' => 'prev_faculty', 'max_admins' => 'prev_admins', 'starts_at' => 'prev_starts_at', 'ends_at' => 'prev_ends_at'];
+            foreach ($this->incomingRows['license_history'] ?? [] as $h) {
+                if ((int)($h['college_id'] ?? 0) !== $id || empty($h['snapshot'])) {
+                    continue;
+                }
+                foreach ($cols as $col => $key) {
+                    $now = $existing[$col] ?? null;
+                    $was = $h[$key] ?? null;
+                    $same = str_starts_with($col, 'max_') ? (string)(int)$now === (string)(int)$was : substr((string)$now, 0, 10) === substr((string)$was, 0, 10);
+                    if (!$same) {
+                        throw new RuntimeException('This college was changed by another admin while you were editing. Nothing was saved; the page now shows the latest values.');
+                    }
+                }
+            }
+        }
+        foreach (['starts_at', 'ends_at'] as $k) {
+            if (isset($row[$k]) && $row[$k] !== '' && !Validator::isDate((string)$row[$k])) {
+                throw new RuntimeException("$k must be a real date (YYYY-MM-DD)");
+            }
+        }
+        if (!$existing) {
+            foreach (['name', 'code', 'email', 'location'] as $k) {
+                if (trim((string)($row[$k] ?? '')) === '') {
+                    throw new RuntimeException("College $k is required");
+                }
+            }
+            if (!preg_match('/^[A-Z0-9]{3,10}$/', (string)$row['code'])) {
+                throw new RuntimeException('College code must be 3-10 capital letters or digits');
+            }
+            if (empty($row['starts_at']) || empty($row['ends_at'])) {
+                throw new RuntimeException('A new college needs a start and end date');
+            }
+            if ((string)$row['starts_at'] < date('Y-m-d')) {
+                throw new RuntimeException('Access cannot start in the past');
+            }
+        }
+        if (!empty($merged['starts_at']) && !empty($merged['ends_at']) && (string)$merged['ends_at'] < (string)$merged['starts_at']) {
+            throw new RuntimeException('The end date cannot be before the start date');
+        }
+        $seat = ['max_students' => ["user_type = 'student'", 'student'], 'max_faculty' => ["user_type IN ('faculty','hod')", 'faculty'], 'max_admins' => ["user_type = 'college_admin'", 'admin']];
+        foreach ($seat as $k => [$cond, $label]) {
+            if (!array_key_exists($k, $row)) {
+                continue;
+            }
+            if (!is_numeric($row[$k]) || (int)$row[$k] < 1) {
+                throw new RuntimeException("The $label licence must be at least 1");
+            }
+            if ((float)$row[$k] > 100000 || floor((float)$row[$k]) !== (float)$row[$k]) {
+                throw new RuntimeException("The $label seats must be a whole number up to 100000");
+            }
+            if ($existing && (int)$row[$k] < (int)($existing[$k] ?? 0)) { // business rule: seats can stay the same or grow, never shrink
+                throw new RuntimeException('The ' . $label . ' seats can only stay the same or increase (now ' . (int)$existing[$k] . '). They cannot be reduced.');
+            }
+            if ($existing) {
+                $st = $this->pdo->prepare("SELECT COUNT(*) FROM users WHERE college_id = :c AND $cond AND status = 'active' AND deleted_at IS NULL");
+                $st->execute(['c' => $id]);
+                $used = (int)$st->fetchColumn();
+                if ((int)$row[$k] < $used) {
+                    throw new RuntimeException("The $label licence cannot go below the $used seats already in use");
+                }
+            }
+        }
+    }
+
+    /* ---------------------------------------------------------------- scheduling conflicts */
+
+    /** a value as comparable text (JSON lists are decoded first so "[1, 2]" equals "[1,2]") */
+    private function norm(mixed $v): string
+    {
+        if (is_string($v) && ($v[0] ?? '') === '[') {
+            $v = json_decode($v, true) ?? $v;
+        }
+        return is_array($v) ? json_encode(array_values($v)) : (string)$v;
+    }
+
+    /**
+     * Authoritative clash check for class/CRT sessions and fixed-time exams, run inside the sync transaction.
+     * A per-college advisory lock makes two admins booking at the same moment queue up instead of both passing.
+     * Only a College Admin may override, with a written reason that goes to the audit trail.
+     */
+    private function checkSchedule(string $app, string $t, array $row, ?array $existing, array $me, int $id, string $ip): void
+    {
+        $cid = $me['college_id'];
+        if ($cid === null) {
+            return;
+        }
+        $merged = $row + ($existing ?? []);
+        $skip = $app === 'sessions' ? ['cancelled', 'completed'] : ['draft', 'closed'];
+        if (in_array($merged['status'] ?? null, $skip, true)) {
+            return;
+        }
+        $watch = $app === 'sessions' ? ['date', 'start', 'end', 'faculty_id', 'batch_id', 'room', 'mode', 'status'] : ['start_at', 'end_at', 'duration', 'batch_ids', 'student_ids', 'department_codes', 'status'];
+        if ($existing) { // an update that touches nothing about time or resources is not re-validated (old data is never blocked by this)
+            $changed = false;
+            foreach ($watch as $k) {
+                if (array_key_exists($k, $row) && $this->norm($row[$k]) !== $this->norm($existing[$k] ?? '')) {
+                    $changed = true;
+                }
+            }
+            if (!$changed) {
+                return;
+            }
+        }
+        ConflictService::lock($this->pdo, (int)$cid);
+        if ($app === 'sessions') {
+            $pending = [];
+            foreach ($this->queue['class_sessions'] ?? [] as [$pid, $prow]) {
+                if ($pid !== $id && !in_array($prow['status'] ?? null, ['cancelled'], true)) {
+                    $pending[] = ['id' => $pid, 'title' => $prow['title'] ?? 'Session', 'start' => $prow['start'] ?? '', 'end' => $prow['end'] ?? '', 'faculty_id' => $prow['faculty_id'] ?? null,
+                        'batch_id' => $prow['batch_id'] ?? null, 'room' => $prow['room'] ?? '', 'mode' => $prow['mode'] ?? '', 'date' => $prow['date'] ?? ''];
+                }
+            }
+            $pending = array_values(array_filter($pending, fn($p) => $p['date'] === ($merged['date'] ?? null)));
+            $conflicts = ConflictService::forSession($this->pdo, (int)$cid, $merged, $existing ? $id : null, $pending);
+        } else {
+            $conflicts = ConflictService::forExam($this->pdo, (int)$cid, $merged, $existing ? $id : null);
+        }
+        if (!$conflicts) {
+            return;
+        }
+        $ov = $row['conflict_override'] ?? null;
+        if (is_array($ov) && $me['user_type'] === 'college_admin' && strlen(trim((string)($ov['reason'] ?? ''))) >= 8) {
+            $this->auditQueue[] = [$cid, $me['id'], $me['full_name'], 'conflict.override', $t, $id,
+                "$t#$id · " . implode(',', array_column($conflicts, 'type')) . ' · reason: ' . trim((string)$ov['reason']), $ip];
+            return;
+        }
+        throw new ConflictException($conflicts);
     }
 
     /** loads the rows of one table that this request may change, in one query */
@@ -842,6 +1416,9 @@ final class DataController
                 throw new RuntimeException('You can only change your own profile');
             }
         }
+        if ($own && ($existing['user_type'] ?? '') === 'student') {
+            $row['roll_number'] = $existing['roll_number']; // it is the student's login ID
+        }
         if ($own) {
             foreach (self::LOCKED_USER_COLS as $k) {
                 $row[$k] = $existing[$k];
@@ -849,6 +1426,12 @@ final class DataController
         }
         if ($role === 'college_admin' && ($row['user_type'] ?? '') === 'super_admin') {
             throw new RuntimeException('Not allowed');
+        }
+        if ($role === 'super_admin' && !$own) { // the Super Admin only creates and edits each college's administrators
+            $type = $existing['user_type'] ?? ($row['user_type'] ?? '');
+            if ($type !== 'college_admin') {
+                throw new RuntimeException('The Super Admin manages college administrators only');
+            }
         }
         if (!$existing) {
             $email = strtolower(trim((string)($row['email'] ?? '')));
@@ -861,6 +1444,15 @@ final class DataController
             /* first password: the person sets their own with "Forgot password" (reset flow); until then this one works */
             $this->firstPasswordHash ??= password_hash(getenv('DEFAULT_USER_PASSWORD') ?: 'Welcome@123', PASSWORD_BCRYPT);
             $row['password_hash'] = $this->firstPasswordHash;
+            if (($row['user_type'] ?? '') === 'student') {
+                /* no shared first password for students: nobody can sign in until they choose one from the invitation */
+                $row['password_hash'] = password_hash(bin2hex(random_bytes(24)), PASSWORD_BCRYPT, ['cost' => 4]);
+                $this->newStudents[] = (int)$row['id'];
+            } elseif (\App\Core\Mailer::configured()) {
+                /* e-mail works: staff and College Admins also choose their own password from the invitation */
+                $row['password_hash'] = password_hash(bin2hex(random_bytes(24)), PASSWORD_BCRYPT, ['cost' => 4]);
+                $this->newStudents[] = (int)$row['id'];
+            }
         }
         return $row;
     }
@@ -939,6 +1531,7 @@ final class DataController
             'INSERT INTO license_quotas (college_id, max_students, max_faculty, max_admins) VALUES (:id, :s, :f, :a)
              ON CONFLICT (college_id) DO UPDATE SET max_students = EXCLUDED.max_students, max_faculty = EXCLUDED.max_faculty, max_admins = EXCLUDED.max_admins, updated_at = NOW()'
         )->execute(['id' => $id, 's' => (int)($c['max_students'] ?? 500), 'f' => (int)($c['max_faculty'] ?? 50), 'a' => (int)($c['max_admins'] ?? 5)]);
+        $c['plan_id'] = $c['plan_id'] ?: $this->pdo->query('SELECT id FROM plans ORDER BY id LIMIT 1')->fetchColumn();
         if (empty($c['plan_id']) || empty($c['starts_at']) || empty($c['ends_at'])) {
             return;
         }
@@ -962,14 +1555,23 @@ final class DataController
         if (!$u) {
             Response::error('Unauthenticated', 401);
         }
-        if ($u['college_id'] !== null) { // a suspended or archived college is locked; its data stays
-            $st = $this->pdo->prepare('SELECT status FROM colleges WHERE id = :id');
-            $st->execute(['id' => $u['college_id']]);
-            if (in_array($st->fetchColumn(), ['suspended', 'expired', 'archived', false], true)) {
-                Response::error('Access to this college is locked (subscription suspended or expired). Your data is safe.', 402);
-            }
+        if ($this->onHold($u)) {
+            Response::error('Your college is on hold. Please contact Agnes IT Solutions. Your data is safe.', 402);
         }
         return $u;
+    }
+
+    /** a suspended, expired or archived college is locked; its data stays */
+    public function onHold(array $u): bool
+    {
+        if ($u['college_id'] === null) {
+            return false;
+        }
+        $st = $this->pdo->prepare('SELECT status, ends_at, grace_until FROM colleges WHERE id = :id');
+        $st->execute(['id' => $u['college_id']]);
+        $col = $st->fetch();
+        $last = $col ? max((string)$col['ends_at'], (string)$col['grace_until']) : '';
+        return !$col || in_array($col['status'], ['suspended', 'expired', 'archived'], true) || ($last !== '' && substr($last, 0, 10) < date('Y-m-d'));
     }
 
     private function findRaw(string $t, int $id): ?array

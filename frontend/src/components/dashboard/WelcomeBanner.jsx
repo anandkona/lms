@@ -23,7 +23,7 @@ export default function WelcomeBanner() {
           borderRadius: 1.5,
           border: 'none',
           color: '#fff',
-          background: `linear-gradient(135deg, ${COLORS.navy} 0%, ${COLORS.primary} 100%)`,
+          background: COLORS.navy,
           display: 'flex',
           alignItems: 'center',
           gap: 2,

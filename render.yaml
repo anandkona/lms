@@ -1,0 +1,39 @@
+# Render "Blueprint": creates the PHP API web service from the Dockerfile. Secrets are filled in on the Render dashboard (sync: false).
+services:
+  - type: web
+    name: agnes-lms-api
+    runtime: docker
+    plan: starter            # "free" also works for a trial, but it sleeps when idle and loses uploaded files on every deploy
+    healthCheckPath: /api/auth/csrf
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
+      - key: APP_NAME
+        value: Agnes CRT & LMS
+      - key: SESSION_NAME
+        value: agnes_crt_session
+      - key: SESSION_SECURE
+        value: "true"
+      - key: SESSION_LIFETIME_MINUTES
+        value: "480"
+      - key: DB_PERSISTENT
+        value: "true"
+      - key: DATABASE_URL        # your Neon connection string
+        sync: false
+      - key: FRONTEND_URL        # https://your-site.vercel.app (used in e-mailed links)
+        sync: false
+      - key: APP_URL             # https://your-api.onrender.com
+        sync: false
+      - key: DEFAULT_USER_PASSWORD
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: MAIL_FROM_NAME
+        value: Agnes LMS

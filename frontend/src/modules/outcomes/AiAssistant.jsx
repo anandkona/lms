@@ -52,7 +52,7 @@ function Message({ m, last, busy, onRegenerate, onRate }) {
       {!user && <AiAvatar size={32} active={m.streaming} />}
       <Box sx={{ maxWidth: user ? '78%' : 'calc(100% - 48px)', minWidth: 0 }}>
         {user ? (
-          <Box sx={{ px: 2, py: 1.25, borderRadius: '18px 18px 4px 18px', background: AI_GRADIENT, color: '#fff', fontSize: 14.5, lineHeight: 1.6, whiteSpace: 'pre-line', boxShadow: '0 4px 14px rgba(108,71,255,.18)' }}>{m.content}</Box>
+          <Box sx={{ px: 2, py: 1.25, borderRadius: '18px 18px 4px 18px', background: AI_GRADIENT, color: '#fff', fontSize: 14.5, lineHeight: 1.6, whiteSpace: 'pre-line', boxShadow: '0 4px 14px rgba(79,70,229,.18)' }}>{m.content}</Box>
         ) : (
           <>
             <Box sx={{ pt: 0.4 }}>
@@ -155,7 +155,7 @@ export default function AiAssistant() {
 
       {/* messages */}
       <Box ref={scrollRef} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
-        sx={{ flexGrow: 1, overflowY: 'auto', px: { xs: 2, md: 4 }, py: 3, background: 'radial-gradient(ellipse at top, rgba(108,71,255,.05), transparent 60%)' }}>
+        sx={{ flexGrow: 1, overflowY: 'auto', px: { xs: 2, md: 4 }, py: 3, background: 'radial-gradient(ellipse at top, rgba(79,70,229,.05), transparent 60%)' }}>
         <Box sx={{ maxWidth: 820, mx: 'auto' }}>
           <AnimatePresence mode="wait">
             {!msgs.length ? (
@@ -168,7 +168,7 @@ export default function AiAssistant() {
                     <Grid key={title} size={{ xs: 12, sm: 6 }}>
                       <Box component={motion.button} type="button" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 * i }} whileHover={{ y: -2 }}
                         onClick={() => send(mode === 'practice_set' ? title : `${title} ${sub}`)}
-                        sx={{ width: '100%', textAlign: 'left', cursor: 'pointer', border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', borderRadius: 2.5, px: 2, py: 1.5, font: 'inherit', transition: 'border-color .2s, box-shadow .2s', '&:hover': { borderColor: COLORS.primary, boxShadow: '0 6px 18px rgba(108,71,255,.12)' } }}>
+                        sx={{ width: '100%', textAlign: 'left', cursor: 'pointer', color: 'text.primary', border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', borderRadius: 2.5, px: 2, py: 1.5, font: 'inherit', transition: 'border-color .2s, box-shadow .2s', '&:hover': { borderColor: COLORS.primary, boxShadow: '0 6px 18px rgba(79,70,229,.12)' } }}>
                         <Typography sx={{ fontSize: 14, fontWeight: 500 }}>{title}</Typography>
                         <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }} noWrap>{sub}</Typography>
                       </Box>
@@ -194,11 +194,11 @@ export default function AiAssistant() {
                 sx={{ fontWeight: 500, '& .MuiChip-icon': { fontSize: 16 }, ...(mode === m.id ? { background: AI_GRADIENT, color: '#fff', '& .MuiChip-icon': { color: '#fff', fontSize: 16 } } : {}) }} />
             ))}
           </Box>
-          <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, border: '1.5px solid', borderColor: busy ? 'rgba(108,71,255,.45)' : 'divider', borderRadius: 3.5, pl: 2, pr: 0.75, py: 0.75, bgcolor: 'background.paper', transition: 'border-color .2s, box-shadow .2s', '&:focus-within': { borderColor: COLORS.primary, boxShadow: '0 0 0 4px rgba(108,71,255,.10)' } }}>
+          <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, border: '1.5px solid', borderColor: busy ? 'rgba(79,70,229,.45)' : 'divider', borderRadius: 3.5, pl: 2, pr: 0.75, py: 0.75, bgcolor: 'background.paper', transition: 'border-color .2s, box-shadow .2s', '&:focus-within': { borderColor: COLORS.primary, boxShadow: '0 0 0 4px rgba(79,70,229,.10)' } }}>
             <TextField inputRef={inputRef} variant="standard" fullWidth multiline maxRows={6} placeholder={`${cur.hint}  (Enter to send, Shift+Enter for a new line)`}
               value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} slotProps={{ input: { disableUnderline: true, sx: { fontSize: 14.5, py: 0.75 } } }} />
             {busy ? (
-              <Tooltip title="Stop"><IconButton onClick={stop} sx={{ width: 38, height: 38, bgcolor: '#1F2337', color: '#fff', '&:hover': { bgcolor: '#000' } }}><StopIcon sx={{ fontSize: 18 }} /></IconButton></Tooltip>
+              <Tooltip title="Stop"><IconButton onClick={stop} sx={{ width: 38, height: 38, bgcolor: 'text.primary', color: '#fff', '&:hover': { bgcolor: '#000' } }}><StopIcon sx={{ fontSize: 18 }} /></IconButton></Tooltip>
             ) : (
               <Tooltip title="Send"><span><IconButton onClick={() => send(q)} disabled={!q.trim()} sx={{ width: 38, height: 38, background: q.trim() ? AI_GRADIENT : undefined, bgcolor: q.trim() ? undefined : 'action.disabledBackground', color: '#fff !important' }}><ArrowUpwardIcon sx={{ fontSize: 19 }} /></IconButton></span></Tooltip>
             )}

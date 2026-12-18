@@ -11,7 +11,7 @@ export default function NotificationCard() {
     <Paper sx={{ p: 3, height: '100%' }}>
       <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
         <Typography variant="h6" fontWeight={600}>Notifications</Typography>
-        <Button size="small" onClick={() => navigate('/messages')} sx={{ color: COLORS.primary }}>View All →</Button>
+        <Button size="small" onClick={() => navigate('/messages')} sx={{ color: 'tint.link' }}>View All →</Button>
       </Box>
       <Box display="flex" flexDirection="column" gap={1.8}>
         {notificationsData.map((n) => (

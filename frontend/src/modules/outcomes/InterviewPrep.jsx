@@ -31,9 +31,9 @@ import { TRACKS, interviewReport, interviewerLine, nextQuestion } from '../../de
 import { AI_GRADIENT, AiAvatar, Markdown, ThinkingDots } from '../../ui/ai';
 
 const TRACK_ICON = { hr: <Groups2OutlinedIcon />, java: <CoffeeOutlinedIcon />, python: <DataObjectIcon />, dbms: <StorageOutlinedIcon />, dsa: <AccountTreeOutlinedIcon />, web: <LanguageIcon /> };
-const TRACK_COLOR = { hr: '#EC4899', java: '#F97316', python: '#0EA5E9', dbms: '#22B573', dsa: '#6C47FF', web: '#A855F7' };
+const TRACK_COLOR = { hr: '#EC4899', java: '#F97316', python: '#0EA5E9', dbms: '#22B573', dsa: '#4F46E5', web: '#818CF8' };
 const LEVEL = { 1: 'Basic', 2: 'Intermediate', 3: 'Advanced' };
-const scoreColor = (s) => (s >= 8 ? '#22B573' : s >= 6 ? COLORS.primary : s >= 4 ? '#F5A623' : '#EF4444');
+const scoreColor = (s) => (s >= 8 ? '#22B573' : s >= 6 ? COLORS.primary : s >= 4 ? '#F43F5E' : '#EF4444');
 const Speech = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 
 function speak(text, on) {
@@ -64,9 +64,9 @@ function Bubble({ from, children, typing = false }) {
   return (
     <Box component={motion.div} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
       sx={{ display: 'flex', gap: 1.25, mb: 2, flexDirection: ai ? 'row' : 'row-reverse', alignItems: 'flex-start' }}>
-      {ai ? <AiAvatar size={34} active={typing} /> : <Avatar sx={{ width: 34, height: 34, bgcolor: '#E9E3FF', color: COLORS.primary }}><PersonOutlineIcon fontSize="small" /></Avatar>}
+      {ai ? <AiAvatar size={34} active={typing} /> : <Avatar sx={{ width: 34, height: 34, bgcolor: 'rgba(99,102,241,.2)', color: COLORS.primary }}><PersonOutlineIcon fontSize="small" /></Avatar>}
       <Box sx={{ maxWidth: '82%', px: 1.75, py: 1.1, borderRadius: 3, borderTopLeftRadius: ai ? 4 : 14, borderTopRightRadius: ai ? 14 : 4,
-        ...(ai ? { bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', boxShadow: '0 2px 10px rgba(31,35,55,.04)' } : { background: AI_GRADIENT, color: '#fff', whiteSpace: 'pre-line' }),
+        ...(ai ? { bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', boxShadow: '0 2px 10px rgba(30,27,75,.04)' } : { background: AI_GRADIENT, color: '#fff', whiteSpace: 'pre-line' }),
         fontSize: 14.5, lineHeight: 1.6 }}>{typeof children === 'string' && ai ? <Markdown text={children} /> : children}</Box>
     </Box>
   );
@@ -97,8 +97,8 @@ function FeedbackCard({ ev }) {
         <Box flexGrow={1}><Typography fontWeight={700} sx={{ color: c }}>{ev.verdict}</Typography><Typography variant="caption" color="text.secondary">Score out of 10 · {ev.words} words</Typography></Box>
         <Tooltip title={ev.source === 'live' ? 'Scored by the live AI model' : 'The AI model was busy, so the built-in scorer was used'}><Chip size="small" icon={<AiAvatar size={16} />} label={ev.source === 'live' ? 'AI feedback' : 'AI feedback · built-in'} variant="outlined" sx={{ fontSize: 11.5, pl: 0.5 }} /></Tooltip>
       </Box>
-      {ev.covered.length > 0 && <Box display="flex" gap={0.75} flexWrap="wrap" mb={1}>{ev.covered.map((p) => <Chip key={p} size="small" icon={<CheckCircleOutlineIcon />} label={p} sx={{ bgcolor: '#E8F8F0', color: '#15803D', '& svg': { color: '#22B573' } }} />)}</Box>}
-      {ev.missed.length > 0 && <Box display="flex" gap={0.75} flexWrap="wrap" mb={1}>{ev.missed.map((p) => <Chip key={p} size="small" icon={<ErrorOutlineIcon />} label={`Missed: ${p}`} sx={{ bgcolor: '#FFF6E5', color: '#B45309', '& svg': { color: '#F5A623' } }} />)}</Box>}
+      {ev.covered.length > 0 && <Box display="flex" gap={0.75} flexWrap="wrap" mb={1}>{ev.covered.map((p) => <Chip key={p} size="small" icon={<CheckCircleOutlineIcon />} label={p} sx={{ bgcolor: 'rgba(34,181,115,.16)', color: (t) => (t.palette.mode === 'dark' ? '#4ADE80' : '#15803D'), '& svg': { color: '#22B573' } }} />)}</Box>}
+      {ev.missed.length > 0 && <Box display="flex" gap={0.75} flexWrap="wrap" mb={1}>{ev.missed.map((p) => <Chip key={p} size="small" icon={<ErrorOutlineIcon />} label={`Missed: ${p}`} sx={{ bgcolor: 'rgba(245,158,11,.16)', color: (t) => (t.palette.mode === 'dark' ? '#FBBF24' : '#B45309'), '& svg': { color: '#F43F5E' } }} />)}</Box>}
       {[...ev.strengths, ...ev.improve].map((t) => <Typography key={t} variant="body2" sx={{ display: 'flex', gap: 0.75, mt: 0.5 }}><LightbulbOutlinedIcon sx={{ fontSize: 17, color: COLORS.primary, mt: '2px' }} />{t}</Typography>)}
       <Button size="small" onClick={() => setOpen(!open)} sx={{ mt: 1, px: 0 }}>{open ? 'Hide model answer' : 'Show model answer'}</Button>
       <Collapse in={open}><Typography variant="body2" sx={{ mt: 0.5, p: 1.5, borderRadius: 2, bgcolor: 'action.hover', lineHeight: 1.7 }}>{ev.ideal}</Typography></Collapse>
@@ -226,7 +226,7 @@ export default function InterviewPrep() {
           <Grid size={{ xs: 12, lg: 4 }}>
             <Section title="How it works" icon={<LightbulbOutlinedIcon />}>
               {['The AI asks one question at a time, starting at a basic level.', 'A free AI model scores your answers; if it is busy, a built-in scorer takes over.', 'Answer by typing, or tap the mic and speak.', 'Each answer gets a score out of 10, the points you covered and missed, and a model answer.', 'Strong answers lead to harder questions; weak ones step back down.', 'Your final score is saved to Placement Readiness.'].map((t, i) => (
-                <Box key={t} display="flex" gap={1.25} mb={1.25}><Box sx={{ width: 22, height: 22, flexShrink: 0, borderRadius: '50%', bgcolor: '#EDE7FF', color: COLORS.primary, fontSize: 12, fontWeight: 700, display: 'grid', placeItems: 'center' }}>{i + 1}</Box><Typography variant="body2">{t}</Typography></Box>
+                <Box key={t} display="flex" gap={1.25} mb={1.25}><Box sx={{ width: 22, height: 22, flexShrink: 0, borderRadius: '50%', bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(79,70,229,.22)' : 'rgba(99,102,241,.2)'), color: COLORS.primary, fontSize: 12, fontWeight: 700, display: 'grid', placeItems: 'center' }}>{i + 1}</Box><Typography variant="body2">{t}</Typography></Box>
               ))}
             </Section>
             <Box mt={2.5}>
@@ -253,7 +253,7 @@ export default function InterviewPrep() {
               </Box>
               <Box display="flex" alignItems="center" gap={1}><LinearProgress variant="determinate" value={progress} sx={{ flex: 1, maxWidth: 220, height: 6, borderRadius: 3 }} /><Typography variant="caption" color="text.secondary">{results.length} of {Math.min(total, maxQ)} answered</Typography></Box>
             </Box>
-            {current && <Chip size="small" label={`${LEVEL[current.level]} level`} sx={{ bgcolor: '#EDE7FF', color: COLORS.primary, fontWeight: 600 }} />}
+            {current && <Chip size="small" label={`${LEVEL[current.level]} level`} sx={{ bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(79,70,229,.22)' : 'rgba(99,102,241,.2)'), color: COLORS.primary, fontWeight: 600 }} />}
             <Button size="small" color="inherit" onClick={() => finish(results)}>End interview</Button>
           </Box>
 
@@ -282,7 +282,7 @@ export default function InterviewPrep() {
                   onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit(); }}
                   helperText={`${answer.trim() ? answer.trim().split(/\s+/).length : 0} words · Ctrl + Enter to submit`} />
                 {listening && <Box sx={{ mb: 4.25 }}><VoiceBars /></Box>}
-                {Speech && <Tooltip title={listening ? 'Stop listening' : 'Answer by voice'}><IconButton onClick={toggleMic} sx={{ mb: 3, bgcolor: listening ? '#FEE2E2' : '#EDE7FF', color: listening ? '#EF4444' : COLORS.primary, '&:hover': { bgcolor: listening ? '#FECACA' : '#E0D7FF' } }}>{listening ? <StopCircleOutlinedIcon /> : <MicIcon />}</IconButton></Tooltip>}
+                {Speech && <Tooltip title={listening ? 'Stop listening' : 'Answer by voice'}><IconButton onClick={toggleMic} sx={{ mb: 3, bgcolor: listening ? 'rgba(239,68,68,.14)' : 'rgba(99,102,241,.2)', color: listening ? '#EF4444' : COLORS.primary, '&:hover': { bgcolor: listening ? '#FECACA' : '#C7D2FE' } }}>{listening ? <StopCircleOutlinedIcon /> : <MicIcon />}</IconButton></Tooltip>}
                 <Button variant="contained" onClick={submit} disabled={!answer.trim() || thinking} sx={{ mb: 3, minHeight: 44 }} endIcon={<SendIcon />}>Submit</Button>
               </Box>
             )}

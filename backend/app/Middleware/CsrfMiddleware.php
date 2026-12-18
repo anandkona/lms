@@ -16,7 +16,7 @@ final class CsrfMiddleware
         }
         $token = $request->header('X-CSRF-Token') ?? ($request->body['_csrf'] ?? null);
         if (!Csrf::verify(is_string($token) ? $token : null)) {
-            Response::error('Invalid or missing CSRF token', 419);
+            Response::error('Invalid or missing CSRF token', 403, ['csrf' => true]); // 419 is not a standard status: Apache turns it into 500
         }
     }
 }

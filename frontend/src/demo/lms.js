@@ -5,21 +5,149 @@ import { LIVE, actor, adoptRow, audit, db, find, insert, localDate, nextId, now,
 import { evaluateAnswer, generateMcqs } from './aiEngine';
 import { aiChat, aiJson, aiStream, markSource, typeOut } from './aiClient';
 import { timeRange } from '../ui/time';
-import { RX, isEmail, isPhone, isUrl } from '../ui/validation';
+import { RX, fieldProblem, isEmail, isPhone, isUrl, isValidDate, phoneError } from '../ui/validation';
 import api from '../services/api';
 
 const err = (m) => { throw new Error(m); };
+import { assertNoConflict, examBooking, findConflicts, logConflict, sessionBooking } from './conflicts';
 const me = () => actor();
 export const byId = (table) => Object.fromEntries(rows(table).map((r) => [r.id, r]));
 export const userName = (id) => (db().users.find((u) => u.id === id) || {}).full_name || '—';
 
 /* ---------------- 1–2. Super admin, onboarding, subscriptions ---------------- */
+/* Seats in use for one kind of account: the same rule the quota check uses, so every screen shows the same number.
+   Active users always count; deactivated ones count too when the platform setting says they keep their seat. */
+export function seatsInUse(c, types) {
+  return db().users.filter((u) => u.college_id === c.id && types.includes(u.user_type) && !u.deleted_at && (u.status === 'active' || (!releaseOnDeactivate() && u.status === 'inactive'))).length;
+}
 export function collegeUsage(c) {
-  const users = db().users.filter((u) => u.college_id === c.id && u.status === 'active' && !u.deleted_at);
-  const count = (t) => users.filter((u) => t.includes(u.user_type)).length;
   return {
-    students: c.used_students ?? count(['student']), faculty: c.used_faculty ?? count(['faculty', 'hod']), admins: count(['college_admin']) || 1,
+    students: c.used_students ?? seatsInUse(c, ['student']), faculty: c.used_faculty ?? seatsInUse(c, ['faculty', 'hod']), admins: seatsInUse(c, ['college_admin']) || 1,
   };
+}
+/* One summary of a college's seats and access period: `allocated` = seats the Super Admin gave, `used` = enrolled, `left` = available */
+export function seatSummary(c) {
+  const u = collegeUsage(c);
+  const seat = (key, used) => { const allocated = Number(c[key]) || 0; return { allocated, used, left: Math.max(0, allocated - used), pct: allocated ? Math.min(100, Math.round((used / allocated) * 100)) : 0 }; };
+  const t = today();
+  return { state: subscriptionState(c), starts_at: c.starts_at, ends_at: c.ends_at, grace_until: c.grace_until || null,
+    days_left: c.ends_at ? Math.round((new Date(`${c.ends_at}T00:00`) - new Date(`${t}T00:00`)) / 86400000) : null,
+    students: seat('max_students', u.students), faculty: seat('max_faculty', u.faculty), admins: seat('max_admins', u.admins) };
+}
+export const SEAT_KINDS = { students: { key: 'max_students', label: 'Students' }, faculty: { key: 'max_faculty', label: 'Faculty / HOD' }, admins: { key: 'max_admins', label: 'College admins' } };
+export const MAX_SEATS = 100000;
+export const pendingSeatRequest = (c, kind) => (db().tickets || []).find((t) => (t.college_id == null || t.college_id === c.id) && t.status !== 'resolved'
+  && String(t.subject || '').startsWith('Seat request: +') && t.subject.includes(` ${SEAT_KINDS[kind].label.toLowerCase()} for ${c.name}`));
+export async function requestSeats(c, { kind, seats, reason }) {
+  if (!SEAT_KINDS[kind]) err('Choose which seats you need');
+  const name = SEAT_KINDS[kind].label.toLowerCase();
+  const n = Number(seats);
+  if (!/^\d+$/.test(String(seats ?? '').trim()) || n < 1 || n > MAX_SEATS) err(`Extra seats must be a whole number from 1 to ${MAX_SEATS}`);
+  if (pendingSeatRequest(c, kind)) err(`A request for more ${name} is already waiting for an answer`);
+  if (String(reason || '').trim().length < 10) err('Give a reason of at least 10 characters');
+  tell(c.id, 'super_admin', `${c.name} asks for ${n} more ${name} seats`, String(reason).trim());
+  const now_ = Number(c[SEAT_KINDS[kind].key]) || 0;
+  return raiseTicket({ subject: `Seat request: +${n} ${name} for ${c.name}`, category: 'Licence', priority: '',
+    message: `${c.name} (${c.code}) asks for ${n} more ${name} seats.\nNow: ${now_}. After approval: ${now_ + n}.\nReason: ${String(reason).trim()}` });
+}
+/* one line in somebody's bell */
+function tell(collegeId, audience, title, body) {
+  db().notifications.push({ id: nextId('notifications'), college_id: collegeId, audience, title, body, type: 'platform', created_at: now(), read_by: [] });
+  persist();
+}
+/* Red marks on the side menu: { menu path: number of things that need attention } */
+export function menuAlerts(user) {
+  if (user?.user_type === 'super_admin') {
+    return { support: (db().tickets || []).filter((t) => t.status === 'open').length };
+  }
+  if (user?.user_type === 'college_admin') {
+    const c = (db().colleges || []).find((x) => x.id === user.college_id);
+    if (!c) return {};
+    const s = seatSummary(c);
+    return { seats: (s.days_left != null && s.days_left <= 30 ? 1 : 0) + (s.students.left === 0 ? 1 : 0) };
+  }
+  return {};
+}
+/* start date + years and months, in calendar terms (31 Jan + 1 month = 28/29 Feb) */
+export function addDuration(start, years, months) {
+  const [y, m, d] = String(start).split('-').map(Number);
+  const total = m - 1 + (Number(years) || 0) * 12 + (Number(months) || 0);
+  const last = new Date(y, m - 1 + (total - (m - 1)) + 1, 0).getDate();
+  return localDate(new Date(y, total, Math.min(d, last)));
+}
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/* '2026-12-16…' → '16 Dec 2026' */
+export const fmtDate = (d) => { const [y, m, day] = String(d || '').slice(0, 10).split('-').map(Number); return y && m && day ? `${day} ${MONTHS[m - 1]} ${y}` : '—'; };
+/* the end date for a picked month and year: the same day of the month as now, or the last day if that month is shorter */
+export function endDateFor(current, year, month) {
+  if (!year || !month) return '';
+  const day = Number(String(current || today()).slice(8, 10)) || 1;
+  return localDate(new Date(Number(year), Number(month) - 1, Math.min(day, new Date(Number(year), Number(month), 0).getDate())));
+}
+export function durationText(from, to) {
+  const [y1, m1] = String(from).split('-').map(Number), [y2, m2] = String(to).split('-').map(Number);
+  const n = Math.abs((y2 - y1) * 12 + (m2 - m1)), y = Math.floor(n / 12), m = n % 12;
+  return [y ? `${y} year${y > 1 ? 's' : ''}` : '', m ? `${m} month${m > 1 ? 's' : ''}` : ''].filter(Boolean).join(' ') || 'a few days';
+}
+/* 'Access for 1 year · starts on 16 Dec 2026 · ends on 16 Dec 2027' */
+export const accessText = (start, end) => `Access for ${durationText(start, end)} · starts on ${fmtDate(start)} · ends on ${fmtDate(end)}`;
+/* history lines written while the app still had packages: show them without the package name */
+export function cleanChange(text) {
+  const names = [...new Set([...db().plans.map((p) => p.name), 'Basic', 'Pro', 'Growth', 'Campus', 'Enterprise'])].filter(Boolean).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return String(text || '').replace(new RegExp(`\\s*Plan:\\s*(?:${names}|none)\\b[^.\\n]*\\.`, 'g'), '')
+    .replace(new RegExp(`\\s*·\\s*(?:${names})(?=\\s*(?:·|until|$))`, 'g'), '').replace(new RegExp(`\\((?:${names}) until`, 'g'), '(until');
+}
+const wholeIn = (v, lo, hi) => /^\d+$/.test(String(v ?? '').trim()) && Number(v) >= lo && Number(v) <= hi;
+/* College Management → Edit: the Super Admin changes seat numbers and gives more time */
+const ACCESS_FIELDS = ['max_students', 'max_faculty', 'max_admins', 'starts_at', 'ends_at'];
+const sameVal = (a, b) => String(a ?? '').slice(0, 10) === String(b ?? '').slice(0, 10);
+/* The college's seats and access dates as they are right now: what a renewal is compared with */
+export const accessSnapshot = (c) => Object.fromEntries(ACCESS_FIELDS.map((k) => [k, c[k] ?? null]));
+/* opts.expected: the snapshot the Super Admin was looking at. If the college changed since, nothing is saved. */
+export async function updateCollegeAccess(id, f, opts = {}) {
+  await wait();
+  const c = db().colleges.find((x) => x.id === id) || err('College not found');
+  if (opts.expected && ACCESS_FIELDS.some((k) => !sameVal(c[k], opts.expected[k]))) err('This college was changed by someone else while you were editing. Close this window, check the new values and try again.');
+  const used = collegeUsage(c);
+  const next = {};
+  Object.entries(SEAT_KINDS).forEach(([kind, { key, label }]) => {
+    if (f[key] === undefined) { next[key] = Number(c[key]); return; } // the Renewals page changes only the dates
+    if (!wholeIn(f[key], 1, MAX_SEATS)) err(`${label} seats must be a whole number from 1 to ${MAX_SEATS}`);
+    if (Number(f[key]) < Number(c[key])) err(`${label} seats can only stay the same or increase (now ${c[key]}). They cannot be reduced.`);
+    if (Number(f[key]) < used[kind]) err(`${label} seats cannot go below ${used[kind]} already in use`);
+    next[key] = Number(f[key]);
+  });
+  const picked = endDateFor(c.ends_at, f.end_year, f.end_month);
+  if (picked && picked !== c.ends_at) {
+    if (picked < today()) err('Pick this month or a later one');
+    if (c.starts_at && picked < c.starts_at) err('The end date cannot be before the start date');
+    next.ends_at = picked;
+  }
+  const seatsChanged = ['max_students', 'max_faculty', 'max_admins'].some((k) => Number(c[k]) !== next[k]);
+  const dateChanged = Boolean(next.ends_at) && next.ends_at !== c.ends_at;
+  if (!seatsChanged && !dateChanged) return c; // nothing to save, nothing to record
+  if (next.ends_at) { next.grace_until = null; if (['grace', 'expired'].includes(c.status)) next.status = 'active'; }
+  /* ONE history entry for the whole operation, with a permanent copy of the values before and after.
+     It is saved in the same request (one database transaction) as the college row. A later end date is a renewal;
+     an earlier one is a correction. */
+  const renewal = dateChanged && (!c.ends_at || next.ends_at > c.ends_at);
+  const after = { max_students: next.max_students, max_faculty: next.max_faculty, max_admins: next.max_admins, starts_at: c.starts_at ?? null, ends_at: next.ends_at || c.ends_at || null };
+  const parts = [];
+  if (dateChanged) parts.push(`${renewal ? 'Renewed' : 'End date changed'} · ${fmtDate(c.ends_at)} → ${fmtDate(next.ends_at)}`);
+  if (seatsChanged) parts.push(`Seats ${c.max_students}/${c.max_faculty}/${c.max_admins} → ${next.max_students}/${next.max_faculty}/${next.max_admins}`);
+  licenseLog(id, parts.join(' · '), {
+    kind: renewal ? 'renewal' : dateChanged ? 'date_change' : 'seats', snapshot: true, by_id: me()?.id ?? null,
+    ...(dateChanged ? { from_date: c.ends_at || '', to_date: next.ends_at } : {}),
+    prev_students: Number(c.max_students), prev_faculty: Number(c.max_faculty), prev_admins: Number(c.max_admins), prev_starts_at: c.starts_at ?? null, prev_ends_at: c.ends_at ?? null,
+    new_students: after.max_students, new_faculty: after.max_faculty, new_admins: after.max_admins, new_starts_at: after.starts_at, new_ends_at: after.ends_at,
+    duration: after.starts_at && after.ends_at ? durationText(after.starts_at, after.ends_at) : '',
+    time_added: dateChanged && c.ends_at ? durationText(c.ends_at, next.ends_at) : '',
+  });
+  const seatLine = seatsChanged ? `Seats: ${next.max_students} students, ${next.max_faculty} faculty, ${next.max_admins} admins. ` : '';
+  const dateLine = next.ends_at ? `Your access now ends on ${fmtDate(next.ends_at)}.` : '';
+  Object.assign(c, next);
+  tell(id, 'college_admin', dateLine ? 'Your college access was updated' : 'Your seats were updated', seatLine + dateLine);
+  audit('colleges.access', `colleges#${id}`); persist(); return c;
 }
 export function subscriptionState(c) {
   const t = today();
@@ -29,28 +157,52 @@ export function subscriptionState(c) {
   return 'expired';
 }
 /* quota and subscription change history (spec: licence model) */
-function licenseLog(collegeId, change) {
+function licenseLog(collegeId, change, more = {}) {
   const d = db(); d.license_history = d.license_history || [];
-  d.license_history.unshift({ id: nextId('license_history'), college_id: collegeId, change, by: me()?.full_name || 'system', at: now() });
+  d.license_history.unshift({ id: nextId('license_history'), college_id: collegeId, change, by: me()?.full_name || 'system', at: now(), ...more });
 }
 export const releaseOnDeactivate = () => (db().platform_settings.find((x) => x.key === 'licenses.release_on_deactivate')?.value ?? 'true') === 'true';
 export function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return localDate(x); }
 
+/* Every rule a new college must pass; the wizard shows the first problem per step, onboardCollege() refuses anything left */
+export function onboardingProblems(form, step = 'all') {
+  const d = db(); const e = []; const s = (k) => String(form[k] ?? '').trim(); const now = today();
+  if (step === 'all' || step === 0) {
+    ['name', 'code', 'location', 'email', 'admin_name', 'admin_email'].forEach((k) => { if (!s(k)) e.push(`${k.replace('_', ' ')} is required`); });
+    if (s('email') && !isEmail(s('email'))) e.push('Enter a valid college email address');
+    if (s('admin_email') && !isEmail(s('admin_email'))) e.push('Enter a valid College Admin email address');
+    if (s('admin_name') && !RX.personName.test(s('admin_name'))) e.push('Admin name can contain only letters, spaces, dots and hyphens');
+    const code = s('code').toUpperCase();
+    if (code && !/^[A-Z0-9]{3,10}$/.test(code)) e.push('College code must be 3–10 capital letters or digits');
+    if (code && d.colleges.some((c) => c.code === code)) e.push('A college with this code already exists');
+    if (s('admin_email') && d.users.some((u) => u.email.toLowerCase() === s('admin_email').toLowerCase())) e.push('The admin email is already in use');
+    const ph = phoneError(form.phone); if (ph) e.push(ph);
+    if (s('logo_url') && !isUrl(s('logo_url'))) e.push('Logo URL must start with http:// or https://');
+  }
+  if (step === 'all' || step === 1) {
+    Object.values(SEAT_KINDS).forEach(({ key, label }) => { if (!wholeIn(form[key], 1, MAX_SEATS)) e.push(`${label} seats: enter a whole number from 1 to ${MAX_SEATS}`); });
+    const y = form.years === '' || form.years == null ? 0 : form.years, m = form.months === '' || form.months == null ? 0 : form.months;
+    if (!wholeIn(y, 0, 20)) e.push('Years must be a whole number from 0 to 20');
+    else if (!wholeIn(m, 0, 11)) e.push('Months must be a whole number from 0 to 11');
+    else if (!Number(y) && !Number(m)) e.push('Enter how long: years, months or both');
+    if (!isValidDate(s('starts_at'))) e.push('Enter a valid start date');
+    else if (s('starts_at') < now) e.push(`Access cannot start in the past (today is ${now}). Pick today or a later date`);
+    else if (s('starts_at') > addDays(now, 365)) e.push('The start date cannot be more than a year ahead');
+  }
+  return e;
+}
 export async function onboardCollege(form) {
   await wait();
   const d = db();
-  if (!/^[A-Z0-9]{3,10}$/.test(form.code)) err('College code must be 3–10 capital letters or digits');
-  if (d.colleges.some((c) => c.code === form.code)) err('A college with this code already exists');
-  if (d.users.some((u) => u.email.toLowerCase() === form.admin_email.toLowerCase())) err('The admin email is already in use');
-  const plan = d.plans.find((p) => p.id === Number(form.plan_id)) || err('Pick a plan');
+  const problems = onboardingProblems(form); if (problems.length) err(problems[0]);
   const id = nextId('colleges');
-  const college = { id, code: form.code, name: form.name, location: form.location, email: form.email, phone: form.phone || '', address: form.address || '', contact_person: form.contact_person || '', logo_url: form.logo_url || '', features: form.features, plan_id: plan.id, starts_at: form.starts_at || today(),
-    ends_at: addDays(form.starts_at || today(), 365), grace_until: null, status: 'active',
-    max_students: Number(form.max_students || plan.max_students), max_faculty: Number(form.max_faculty || plan.max_faculty), max_admins: Number(form.max_admins || plan.max_admins), created_at: now() };
+  const college = { id, code: form.code, name: form.name, location: form.location, email: form.email, phone: form.phone || '', address: form.address || '', contact_person: form.contact_person || '', logo_url: form.logo_url || '', features: form.features, plan_id: d.plans[0]?.id ?? null /* kept only for the server's older tables; plans are not used */, starts_at: form.starts_at || today(),
+    ends_at: addDuration(form.starts_at || today(), form.years, form.months), grace_until: null, status: 'active',
+    max_students: Number(form.max_students), max_faculty: Number(form.max_faculty), max_admins: Number(form.max_admins), created_at: now() };
   // one transaction in the real backend: college + quota + subscription + first admin
   d.colleges.push(college);
-  d.users.push({ id: nextId('users'), college_id: id, user_type: 'college_admin', full_name: form.admin_name, email: form.admin_email, status: 'invited', created_at: now() });
-  licenseLog(id, `Onboarded · ${plan.name} · ${college.max_students} students / ${college.max_faculty} faculty / ${college.max_admins} admins`);
+  d.users.push({ id: nextId('users'), college_id: id, user_type: 'college_admin', full_name: form.admin_name, email: form.admin_email, status: 'active', created_at: now() });
+  licenseLog(id, `Onboarded · until ${college.ends_at} · ${college.max_students} students / ${college.max_faculty} faculty / ${college.max_admins} admins`);
   audit('colleges.onboard', `colleges#${id}`);
   persist();
   return college;
@@ -60,37 +212,12 @@ export async function setCollegeStatus(id, status) {
   const c = db().colleges.find((x) => x.id === id) || err('College not found');
   c.status = status; licenseLog(id, `Status → ${status}`); audit(`colleges.status.${status}`, `colleges#${id}`); persist(); // data is never deleted
 }
-export async function renewSubscription(id, { plan_id, months = 12 }) {
-  await wait();
-  const c = db().colleges.find((x) => x.id === id) || err('College not found');
-  const from = c.ends_at > today() ? c.ends_at : today();
-  Object.assign(c, { plan_id: Number(plan_id || c.plan_id), ends_at: addDays(from, Math.round(months * 30.4)), grace_until: null, status: 'active' });
-  licenseLog(id, `Renewed · ${db().plans.find((p) => p.id === c.plan_id)?.name} until ${c.ends_at}`); audit('subscriptions.renew', `colleges#${id}`); persist();
-}
-export async function extendGrace(id, days) {
-  await wait();
-  const c = db().colleges.find((x) => x.id === id) || err('College not found');
-  c.grace_until = addDays(c.grace_until && c.grace_until > today() ? c.grace_until : today(), Number(days)); c.status = 'grace';
-  licenseLog(id, `Grace period until ${c.grace_until}`); audit('subscriptions.grace', `colleges#${id}`); persist();
-}
-export async function setQuotas(id, q) {
-  await wait();
-  const c = db().colleges.find((x) => x.id === id) || err('College not found');
-  const used = collegeUsage(c);
-  if (q.max_students < used.students) err(`Student quota cannot go below ${used.students} seats already in use`);
-  if (q.max_faculty < used.faculty) err(`Faculty quota cannot go below ${used.faculty} seats already in use`);
-  if (q.max_admins < used.admins) err(`Admin quota cannot go below ${used.admins}`);
-  licenseLog(id, `Quotas ${c.max_students}/${c.max_faculty}/${c.max_admins} → ${q.max_students}/${q.max_faculty}/${q.max_admins}`);
-  Object.assign(c, { max_students: +q.max_students, max_faculty: +q.max_faculty, max_admins: +q.max_admins });
-  audit('quotas.update', `colleges#${id}`); persist();
-}
-
 /* ---------------- 4–5. Students and faculty, within licence quota ---------------- */
 const QUOTA_KEY = { student: ['max_students', ['student']], faculty: ['max_faculty', ['faculty', 'hod']], hod: ['max_faculty', ['faculty', 'hod']], college_admin: ['max_admins', ['college_admin']] };
 export function quotaLeft(type) {
   const c = db().colleges.find((x) => x.id === tenantId());
   const [key, types] = QUOTA_KEY[type];
-  const used = db().users.filter((u) => u.college_id === c.id && types.includes(u.user_type) && !u.deleted_at && (u.status === 'active' || (!releaseOnDeactivate() && u.status === 'inactive'))).length;
+  const used = seatsInUse(c, types);
   return { max: c[key], used, left: c[key] - used };
 }
 /* Checks the format of person/profile fields that are present in `data`; returns a list of problems */
@@ -114,6 +241,8 @@ function personProblems(data, type) {
   if (has('year_of_passing')) { const y = Number(data.year_of_passing); const now = new Date().getFullYear(); if (!Number.isInteger(y) || y < 1950 || y > now + 6) e.push(`Year of passing must be between 1950 and ${now + 6}`); }
   if (has('roll_number') && !RX.code.test(String(data.roll_number).trim().toUpperCase())) e.push('Roll number can contain only letters, digits and hyphens');
   if (Array.isArray(data.links)) data.links.forEach((l) => { if (!String(l?.title || '').trim()) e.push('Each link needs a title'); else if (!isUrl(l?.url)) e.push(`"${l.title}" must be a link starting with https://`); });
+  ['govt_id', 'city', 'state', 'nationality', 'guardian_relation', 'emergency_relation', 'employee_id', 'admission_number', 'date_of_joining', 'cgpa', 'backlogs', 'tenth_percent', 'twelfth_percent', 'diploma_percent', 'admission_year', 'experience_years', 'industry_experience_years', 'workload', 'publications']
+    .forEach((k) => { const m = has(k) ? fieldProblem(k, data[k], 'users', { user_type: type }) : ''; if (m) e.push(m); });
   return e;
 }
 function validateUser(u, type, existing) {
@@ -126,6 +255,7 @@ function validateUser(u, type, existing) {
     else if (existing.some((x) => x.roll_number && x.roll_number.toUpperCase() === String(u.roll_number).toUpperCase())) e.push('duplicate roll number');
   }
   if (type !== 'student' && !u.employee_id) e.push('employee ID is required');
+  else if (type !== 'student' && existing.some((x) => x.employee_id && String(x.employee_id).toUpperCase() === String(u.employee_id).toUpperCase())) e.push('duplicate employee ID');
   e.push(...personProblems(u, type).filter((x) => !/full name/i.test(x) || !e.includes('name is required')));
   return e;
 }
@@ -306,18 +436,43 @@ export async function replyDiscussion(id, body) {
    The timetable shows every period in this window; sessions must fit inside it. */
 export function collegeHours() {
   const c = rows('college_settings')[0] || {};
-  return { start: c.day_start || '09:00', end: c.day_end || '16:00', lunchStart: c.lunch_start ?? '12:00', lunchEnd: c.lunch_end ?? '13:00', period: Number(c.period_minutes) || 60 };
+  const breaks = (Array.isArray(c.breaks) ? c.breaks : []).filter((b) => b && RX.time.test(String(b.start)) && Number(b.minutes) > 0)
+    .map((b) => ({ start: b.start, minutes: Number(b.minutes) })).sort((a, b) => a.start.localeCompare(b.start));
+  return { start: c.day_start || '09:00', end: c.day_end || '16:00', lunchStart: c.lunch_start ?? '12:00', lunchEnd: c.lunch_end ?? '13:00', period: Number(c.period_minutes) || 60, breaks };
 }
-/* the periods of a college day: [{ start, end, lunch }] */
-export function collegePeriods() {
-  const h = collegeHours(); const out = []; const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-  let t = toMin(h.start); const end = toMin(h.end); const ls = h.lunchStart ? toMin(h.lunchStart) : null; const le = h.lunchEnd ? toMin(h.lunchEnd) : null;
-  while (t + 15 <= end && out.length < 30) {
-    if (ls != null && le != null && t >= ls && t < le) { out.push({ start: hhmm(ls), end: hhmm(le), lunch: true }); t = le; continue; }
-    const stop = Math.min(t + h.period, end, ls != null && t < ls ? ls : Infinity);
-    out.push({ start: hhmm(t), end: hhmm(stop) }); t = stop;
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+/* lunch and short breaks as time ranges: [{ start, end, kind: 'lunch' | 'break', minutes }] */
+export function collegeBlocks(h = collegeHours()) {
+  const out = [];
+  if (h.lunchStart && h.lunchEnd) out.push({ start: h.lunchStart, end: h.lunchEnd, kind: 'lunch', minutes: toMin(h.lunchEnd) - toMin(h.lunchStart) });
+  h.breaks.forEach((b) => out.push({ start: b.start, end: hhmm(toMin(b.start) + b.minutes), kind: 'break', minutes: b.minutes }));
+  return out.sort((a, b) => a.start.localeCompare(b.start));
+}
+/* the periods of a college day, with lunch and breaks in between: [{ start, end, lunch?, brk? }] */
+export function collegePeriods(h = collegeHours()) { const blocks = collegeBlocks(h).map((b) => ({ ...b, s: toMin(b.start), e: toMin(b.end) }));
+  const out = []; let t = toMin(h.start); const end = toMin(h.end);
+  while (t < end && out.length < 40) {
+    const inBlock = blocks.find((b) => t >= b.s && t < b.e);
+    if (inBlock) { out.push({ start: inBlock.start, end: inBlock.end, lunch: inBlock.kind === 'lunch', brk: inBlock.kind === 'break' }); t = inBlock.e; continue; }
+    const next = blocks.find((b) => b.s > t);
+    const stop = Math.min(t + h.period, end, next ? next.s : Infinity);
+    if (stop - t >= 10) out.push({ start: hhmm(t), end: hhmm(stop) });
+    t = stop;
   }
   return out;
+}
+/* checks a class time against the college timings:
+   error   → outside the college day (never accepted)
+   warning → runs into lunch or a short break (allowed after the user agrees) */
+export function timingProblem(start, end) {
+  const h = collegeHours();
+  if (!start || !end) return {};
+  if (start < h.start || end > h.end) {
+    return { error: `This class is outside college timings. The college day is ${timeRange(h.start, h.end)}${end > h.end ? `, but this class ends at ${timeRange(end, end).split(' – ')[0]}` : `, but this class starts at ${timeRange(start, start).split(' – ')[0]}`}. Choose a time inside the college day, or ask the College Admin to extend the timings (Institution & Settings → College timings).` };
+  }
+  const hit = collegeBlocks(h).find((b) => start < b.end && b.start < end);
+  if (hit) return { warning: `This class runs into the ${hit.kind === 'lunch' ? 'lunch break' : `${hit.minutes}-minute break`} (${timeRange(hit.start, hit.end)}).` };
+  return {};
 }
 function checkSessionTimes(f) {
   if (!RX.date.test(String(f.date || ''))) err('Pick a valid date');
@@ -337,10 +492,10 @@ export async function createSession(form) {
   if (len(form.room) < 2) err(form.mode === 'online' ? 'Paste the online meeting link' : 'Enter the room');
   if (form.mode === 'online' && !isUrl(form.room)) err('The online link must start with https://');
   await wait();
-  const clash = rows('sessions', { all: true }).find((s) => s.status !== 'cancelled' && s.date === form.date && s.start < form.end && form.start < s.end && (s.batch_id === Number(form.batch_id) || s.faculty_id === Number(form.faculty_id) || (form.room && s.room === form.room)));
-  if (clash) err(`Clash with "${clash.title}" (${timeRange(clash.start, clash.end)}, ${clash.room})`);
+  const { conflict_override: ov, ...clean } = form;
+  assertNoConflict(sessionBooking({ ...clean, id: null }), { override: ov });
   if (form.end <= form.start) err('End time must be after start time');
-  const created = insert('sessions', { ...form, batch_id: Number(form.batch_id), faculty_id: Number(form.faculty_id), course_id: Number(form.course_id), status: 'scheduled' }, 'sessions.create');
+  const created = insert('sessions', { ...clean, ...(ov ? { conflict_override: { reason: String(ov.reason).trim(), by: me().full_name, at: now() } } : {}), batch_id: Number(form.batch_id), faculty_id: Number(form.faculty_id), course_id: Number(form.course_id), status: 'scheduled' }, 'sessions.create');
   notifyUsers({ title: `New class: ${form.title}`, body: `${form.date} · ${timeRange(form.start, form.end)} · ${form.room}`, type: 'session', batch_ids: [form.batch_id] });
   return created;
 }
@@ -413,14 +568,98 @@ export async function saveAssessment(a, id) {
   facultyMay('create_assessments');
   if (!a.batch_ids?.length && !a.student_ids?.length && !a.department_codes?.length) err('Assign at least one department, batch or student');
   if (a.end_at <= a.start_at) err('The window must end after it starts');
-  const data = { ...a, duration: Number(a.duration), attempts_allowed: Number(a.attempts_allowed), negative_marking: Number(a.negative_marking || 0) };
+  const { conflict_override: ov, ...aClean } = a;
+  const prev = id ? find('assessments', id) : null;
+  if (prev?.request_status && me().user_type !== 'college_admin') { // an assessment request: only the person who accepted it designs it
+    if (prev.request_status !== 'accepted') err('Accept the request first, then pick the questions');
+    if (prev.accepted_by !== me().id) err('This request was accepted by someone else');
+  }
+  // drafts are checked when they are scheduled; an already scheduled exam is checked on every change
+  if (prev && prev.status !== 'draft') assertNoConflict(examBooking({ ...prev, ...aClean, id }), { ignoreId: id, override: ov });
+  const data = { ...aClean, duration: Number(a.duration), attempts_allowed: Number(a.attempts_allowed), negative_marking: Number(a.negative_marking || 0) };
   return id ? update('assessments', id, data, 'assessments.update') : insert('assessments', { status: 'draft', results_released: false, ...data }, 'assessments.create');
 }
-export async function advanceAssessment(id) {
+/* ---------- Assessment requests: the College Admin asks HODs and/or Faculty to design an assessment ----------
+   A request is an assessment row (status draft, no questions yet) with request_status pending → accepted or rejected.
+   Students never see it: a draft is hidden. The trainer who accepts it picks the questions and the normal flow carries on. */
+const REQUEST_ROLES = ['hod', 'faculty'];
+/* HODs and Faculty of this college who can be asked */
+export const requestAssignees = () => rows('users').filter((u) => REQUEST_ROLES.includes(u.user_type) && u.status === 'active' && u.college_id === tenantId());
+function tellUser(user, title, body, type = 'assessment') {
+  db().notifications.push({ id: nextId('notifications'), college_id: user.college_id ?? tenantId(), audience: user.user_type, user_id: user.id, title, body, type, created_at: now(), read_by: [] });
+}
+const asNumbers = (list) => [...new Set((list || []).map(Number).filter(Boolean))];
+function requestProblems(a, assigned) {
+  if (!a.title?.trim()) return 'Give the request a title';
+  if (!a.course_id) return 'Choose a course';
+  if ((a.department_codes || []).length !== 1) return 'Choose exactly one department';
+  if (!a.batch_ids?.length) return 'Choose at least one batch';
+  if (!assigned.length) return 'Choose at least one HOD or faculty to send the request to';
+  if (a.end_at <= a.start_at) return 'The window must end after it starts';
+  if (Number(a.duration) < 1 || Number(a.attempts_allowed) < 1) return 'Check duration and attempts';
+  return '';
+}
+function assigneesOf(ids) {
+  const people = requestAssignees();
+  return asNumbers(ids).map((id) => people.find((u) => u.id === id) || err('You can only send a request to an active HOD or faculty of your college'));
+}
+/* Admin sends a new request. Saved as PENDING; every assignee gets an in-app notification. */
+export async function createAssessmentRequest(a) {
+  await wait();
+  if (me()?.user_type !== 'college_admin') err('Only the College Admin sends assessment requests');
+  const people = assigneesOf(a.assigned_to);
+  const problem = requestProblems(a, people); if (problem) err(problem);
+  const { assigned_to: _x, id: _i, ...data } = a;
+  const row = insert('assessments', { status: 'draft', results_released: false, question_ids: [], student_ids: [], ...data, duration: Number(a.duration), attempts_allowed: Number(a.attempts_allowed), negative_marking: Number(a.negative_marking || 0),
+    request_status: 'pending', assigned_to: people.map((u) => u.id), requested_by: me().id, requested_by_name: me().full_name, requested_at: now(), request_responses: [] }, 'assessments.request');
+  people.forEach((u) => tellUser(u, `Assessment request: ${a.title.trim()}`, `${me().full_name} asked you to prepare "${a.title.trim()}". Open Assessments to accept or reject it.`));
+  persist(); return row;
+}
+/* Admin edits a request that has no questions yet; reassigning (or sending a rejected one again) makes it PENDING and notifies the assignees. */
+export async function updateAssessmentRequest(id, a) {
+  await wait();
+  if (me()?.user_type !== 'college_admin') err('Only the College Admin can change a request');
+  const cur = find('assessments', id) || err('Request not found');
+  if (!cur.request_status) err('This is not an assessment request');
+  if (cur.request_status === 'accepted') err('This request was already accepted. The trainer now designs it.');
+  const people = assigneesOf(a.assigned_to);
+  const problem = requestProblems(a, people); if (problem) err(problem);
+  const before = new Set(cur.assigned_to || []);
+  const changed = people.length !== before.size || people.some((u) => !before.has(u.id));
+  const resend = cur.request_status === 'rejected' || changed;
+  const { assigned_to: _x, id: _i, ...data } = a;
+  const out = update('assessments', id, { ...data, duration: Number(a.duration), attempts_allowed: Number(a.attempts_allowed), negative_marking: Number(a.negative_marking || 0), assigned_to: people.map((u) => u.id),
+    ...(resend ? { request_status: 'pending', request_responses: [], requested_at: now() } : {}) }, 'assessments.request.update');
+  if (resend) people.forEach((u) => tellUser(u, `Assessment request: ${a.title.trim()}`, `${me().full_name} sent you a request for "${a.title.trim()}". Open Assessments to accept or reject it.`));
+  persist(); return out;
+}
+/* An assigned HOD / faculty accepts or rejects. The College Admin is told either way. */
+export async function respondAssessmentRequest(id, accept, reason = '') {
+  await wait();
+  const u = me(); if (!REQUEST_ROLES.includes(u?.user_type)) err('Only the HOD or faculty it was sent to can answer a request');
+  const a = find('assessments', id) || err('Request not found');
+  if (!a.request_status || !(a.assigned_to || []).includes(u.id)) err('This request was not sent to you');
+  if (a.request_status !== 'pending') err(a.request_status === 'accepted' ? `Already accepted${a.accepted_by_name ? ` by ${a.accepted_by_name}` : ''}` : 'This request was already rejected');
+  if ((a.request_responses || []).some((r) => r.user_id === u.id)) err('You have already answered this request');
+  if (!accept && !String(reason).trim()) err('Please give a short reason for rejecting');
+  const responses = [...(a.request_responses || []), { user_id: u.id, name: u.full_name, status: accept ? 'accepted' : 'rejected', at: now(), ...(accept ? {} : { reason: String(reason).trim() }) }];
+  const allNo = !accept && (a.assigned_to || []).every((x) => responses.some((r) => r.user_id === x && r.status === 'rejected'));
+  const patch = { request_responses: responses, ...(accept ? { request_status: 'accepted', accepted_by: u.id, accepted_by_name: u.full_name, accepted_at: now() } : allNo ? { request_status: 'rejected', rejected_at: now() } : {}) };
+  const admin = find('users', a.requested_by) || { id: a.requested_by, user_type: 'college_admin', college_id: a.college_id };
+  const out = update('assessments', id, patch, accept ? 'assessments.request.accept' : 'assessments.request.reject');
+  tellUser(admin, accept ? `Request accepted: ${a.title}` : `Request rejected: ${a.title}`,
+    accept ? `${u.full_name} (${ROLE_WORD[u.user_type]}) accepted your request and will pick the questions.`
+      : `${u.full_name} (${ROLE_WORD[u.user_type]}) rejected your request. Reason: ${String(reason).trim()}.${allNo ? ' Everyone you asked has now said no. Edit the request to choose someone else.' : ' Others you asked can still accept.'}`);
+  persist(); return out;
+}
+const ROLE_WORD = { hod: 'HOD', faculty: 'Faculty' };
+
+export async function advanceAssessment(id, override = null) {
   await wait();
   const a = find('assessments', id) || err('Assessment not found');
   const i = LIFECYCLE.indexOf(a.status);
   if (i < 0 || i >= LIFECYCLE.length - 1) err('Already closed');
+  if (LIFECYCLE[i + 1] === 'scheduled') assertNoConflict(examBooking(a), { ignoreId: a.id, override: override || undefined });
   const out = update('assessments', id, { status: LIFECYCLE[i + 1] }, `assessments.status.${LIFECYCLE[i + 1]}`);
   if (LIFECYCLE[i + 1] === 'scheduled') notifyUsers({ title: `Exam scheduled: ${a.title}`, body: `Opens ${a.start_at}, closes ${a.end_at}.`, type: 'exam', batch_ids: a.batch_ids || [], student_ids: a.student_ids || [], departments: a.department_codes || [] });
   if (LIFECYCLE[i + 1] === 'published' && i !== LIFECYCLE.indexOf('scheduled')) notifyUsers({ title: `New exam: ${a.title}`, body: `Open from ${a.start_at} to ${a.end_at}.`, type: 'exam', batch_ids: a.batch_ids || [], student_ids: a.student_ids || [], departments: a.department_codes || [] });
@@ -826,6 +1065,16 @@ export async function saveCollegeSettings(patch) { await wait();
     if (toMin(b) - toMin(a) > 14 * 60) err('A college day can be at most 14 hours');
     if ((ls || le) && (!RX.time.test(String(ls)) || !RX.time.test(String(le)) || le <= ls || ls < a || le > b)) err('Lunch break must start before it ends and fall inside the college day');
     if (!(Number(pm) >= 30 && Number(pm) <= 180)) err('Period length must be between 30 and 180 minutes');
+    const brs = (patch.breaks || []).map((x) => ({ start: String(x.start || ''), minutes: Number(x.minutes) }));
+    brs.forEach((x, i) => {
+      if (!RX.time.test(x.start)) err(`Break ${i + 1}: choose a start time`);
+      if (!(x.minutes >= 5 && x.minutes <= 30)) err(`Break ${i + 1}: a short break is 5 to 30 minutes`);
+      const xe = hhmm(toMin(x.start) + x.minutes);
+      if (x.start < a || xe > b) err(`Break ${i + 1} (${timeRange(x.start, xe)}) must fall inside the college day`);
+      if (ls && le && x.start < le && ls < xe) err(`Break ${i + 1} (${timeRange(x.start, xe)}) overlaps the lunch break`);
+      brs.forEach((y, j) => { if (j > i) { const ye = hhmm(toMin(y.start) + y.minutes); if (x.start < ye && y.start < xe) err(`Breaks ${i + 1} and ${j + 1} overlap`); } });
+    });
+    patch.breaks = brs.sort((p, q) => p.start.localeCompare(q.start));
     const later = rows('sessions').filter((x) => x.status === 'scheduled' && x.date >= today() && (x.start < a || x.end > b));
     if (later.length) err(`${later.length} upcoming class(es) fall outside these timings (e.g. "${later[0].title}" ${later[0].date} ${timeRange(later[0].start, later[0].end)}). Reschedule them first.`);
   }
@@ -879,10 +1128,13 @@ export async function restoreBackup(id) {
    ===================================================================== */
 export const FEATURES = ['lms', 'crt', 'assessments', 'certificates', 'readiness', 'reports', 'ai', 'whatsapp'];
 export const FEATURE_LABEL = { lms: 'LMS & content', crt: 'CRT training', assessments: 'Assessments & exams', certificates: 'Certificates', readiness: 'Placement readiness', reports: 'Reports & exports', ai: 'AI features', whatsapp: 'SMS / WhatsApp' };
-export function collegeFeatures(c) { return c?.features || Object.fromEntries(FEATURES.map((f) => [f, true])); }
+/* a feature is on unless the college record says it was switched off (a missing or empty setting means "all on") */
+export function collegeFeatures(c) { const saved = c?.features && typeof c.features === 'object' ? c.features : {}; return Object.fromEntries(FEATURES.map((f) => [f, saved[f] !== false])); }
 export async function updateCollege(id, patch) {
   await wait();
   const c = db().colleges.find((x) => x.id === id) || err('College not found');
+  if (patch.phone != null) { const m = phoneError(patch.phone); if (m) err(m); }
+  if (patch.email != null && !isEmail(patch.email)) err('Enter a valid college email address');
   if (patch.features) licenseLog(id, `Features: ${FEATURES.filter((f) => patch.features[f]).map((f) => FEATURE_LABEL[f]).join(', ')}`);
   Object.assign(c, patch); audit('colleges.update', `colleges#${id}`); persist(); return c;
 }
@@ -908,11 +1160,14 @@ export async function replyTicket(id, text, resolve) {
   const t = db().tickets.find((x) => x.id === id) || err('Ticket not found');
   if (text?.trim()) t.messages.push({ by: me().user_type === 'super_admin' ? 'Agnes Support' : me().full_name, text: text.trim(), at: now() });
   if (resolve) t.status = 'resolved'; else if (t.status === 'resolved') t.status = 'open';
+  if (me().user_type === 'super_admin' && t.college_id) tell(t.college_id, 'college_admin', resolve ? `Request closed: ${t.subject}` : `Reply from Agnes: ${t.subject}`, text?.trim() || 'Your request was marked as done.');
   audit(resolve ? 'tickets.resolve' : 'tickets.reply', `tickets#${id}`); persist();
 }
 export async function platformAnnounce(title, body) {
   await wait();
   if (!title?.trim() || !body?.trim()) err('Title and message are required');
+  if (title.trim().length < 3 || title.trim().length > 120) err('The title must be 3–120 characters');
+  if (body.trim().length < 5 || body.trim().length > 1000) err('The message must be 5–1000 characters');
   const d = db(); d.platform_announcements.unshift({ id: d.platform_announcements.length + 1, title, body, audience: 'all_colleges', sent_at: now(), sent_by: me().full_name });
   d.colleges.filter((c) => c.status === 'active').forEach((c) => d.notifications.push({ id: nextId('notifications'), college_id: c.id, audience: 'college_admin', title: `Agnes: ${title}`, body, type: 'announcement', created_at: now(), read_by: [] }));
   audit('platform.announcement', title); persist();
@@ -948,15 +1203,20 @@ export async function cancelSession(id, reason) {
   const s = find('sessions', id) || err('Session not found');
   if (s.status === 'completed') err('A completed session cannot be cancelled');
   if (len(reason) < 5) err('Give a reason of at least 5 characters');
-  return update('sessions', id, { status: 'cancelled', cancel_reason: reason }, 'sessions.cancel');
+  const had = findConflicts(sessionBooking(s), { ignoreId: s.id }).length > 0;
+  const out = update('sessions', id, { status: 'cancelled', cancel_reason: reason }, 'sessions.cancel');
+  if (had) logConflict('resolved', sessionBooking(out), [{ type: 'cancelled' }]);
+  return out;
 }
 export async function rescheduleSession(id, f) {
   await wait();
   const s = find('sessions', id) || err('Session not found');
   checkSessionTimes(f);
-  const clash = rows('sessions', { all: true }).find((x) => x.id !== s.id && x.status !== 'cancelled' && x.date === f.date && x.start < f.end && f.start < x.end && (x.batch_id === s.batch_id || x.faculty_id === s.faculty_id));
-  if (clash) err(`Clash with "${clash.title}" (${timeRange(clash.start, clash.end)})`);
-  return update('sessions', id, { date: f.date, start: f.start, end: f.end, status: 'scheduled', rescheduled_from: `${s.date} ${s.start}` }, 'sessions.reschedule');
+  const hadConflict = findConflicts(sessionBooking(s), { ignoreId: s.id }).length > 0;
+  assertNoConflict(sessionBooking({ ...s, date: f.date, start: f.start, end: f.end }), { ignoreId: s.id, override: f.conflict_override });
+  const moved = update('sessions', id, { date: f.date, start: f.start, end: f.end, status: 'scheduled', rescheduled_from: `${s.date} ${s.start}`, ...(f.conflict_override ? { conflict_override: { reason: String(f.conflict_override.reason).trim(), by: me().full_name, at: now() } } : {}) }, 'sessions.reschedule');
+  if (hadConflict && !f.conflict_override) logConflict('resolved', sessionBooking(moved), [{ type: 'rescheduled' }]);
+  return moved;
 }
 export function trainingHours(list) { return Math.round(list.filter((s) => s.status === 'completed').reduce((h, s) => h + (toMin(s.end) - toMin(s.start)) / 60, 0) * 10) / 10; }
 

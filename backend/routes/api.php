@@ -18,6 +18,9 @@ use App\Controllers\Api\QuestionBankController;
 use App\Controllers\Api\RbacController;
 use App\Controllers\Api\ReadinessController;
 use App\Controllers\Api\ReportController;
+use App\Controllers\Api\MailController;
+use App\Controllers\Api\PasswordRecoveryController;
+use App\Controllers\Api\StudentAuthController;
 use App\Controllers\Api\SuperAdminController;
 use App\Core\Router;
 use App\Middleware\AuthMiddleware;
@@ -27,9 +30,42 @@ use App\Middleware\SubscriptionMiddleware;
 use App\Middleware\TenantMiddleware;
 
 return static function (Router $router): void {
+    // Health check: tells a deployer whether the database is reachable (no secrets are returned)
+    $router->add('GET', '/api/health', static function (): never {
+        $out = ['ok' => true, 'php' => PHP_VERSION, 'database' => false];
+        $t0 = microtime(true);
+        try {
+            $pdo = \App\Core\Database::connection();
+            $t1 = microtime(true);
+            $pdo->query('SELECT 1')->fetchColumn();
+            $t2 = microtime(true);
+            $pdo->query('SELECT 1')->fetchColumn();
+            $t3 = microtime(true);
+            $out['database'] = true;
+            /* timings only (milliseconds): connect = opening/reusing the connection, query = one round trip to the database */
+            header(sprintf('Server-Timing: connect;dur=%.1f, query1;dur=%.1f, query2;dur=%.1f', ($t1 - $t0) * 1000, ($t2 - $t1) * 1000, ($t3 - $t2) * 1000));
+        } catch (\Throwable $e) {
+            $out['ok'] = false; // details stay in the server log, never in the response
+        }
+        \App\Core\Response::json($out, $out['ok'] ? 200 : 503);
+    });
     // Public Auth endpoints
     $router->add('GET', '/api/auth/csrf', [AuthController::class, 'csrf']);
     $router->add('POST', '/api/auth/login', [AuthController::class, 'login'], [CsrfMiddleware::class]); // login CSRF: token from GET /api/auth/csrf
+    // students: roll number + password, chosen through an e-mailed link and one-time code
+    $router->add('POST', '/api/auth/student-login', [StudentAuthController::class, 'login'], [CsrfMiddleware::class]);
+    // Forgot password: one recovery for every role
+    $router->add('POST', '/api/auth/recovery/start', [PasswordRecoveryController::class, 'start'], [CsrfMiddleware::class]);
+    $router->add('POST', '/api/auth/recovery/resend', [PasswordRecoveryController::class, 'resend'], [CsrfMiddleware::class]);
+    $router->add('POST', '/api/auth/recovery/verify', [PasswordRecoveryController::class, 'verify'], [CsrfMiddleware::class]);
+    $router->add('POST', '/api/auth/recovery/reset', [PasswordRecoveryController::class, 'reset'], [CsrfMiddleware::class]);
+    $router->add('POST', '/api/auth/student/activate', [StudentAuthController::class, 'activate'], [CsrfMiddleware::class]);
+    $router->add('POST', '/api/users/invite-batch', [StudentAuthController::class, 'inviteBatch'], [CsrfMiddleware::class, AuthMiddleware::class]);
+    $router->add('POST', '/api/students/{id}/invite', [StudentAuthController::class, 'invite'], [CsrfMiddleware::class, AuthMiddleware::class]);
+    $router->add('GET', '/api/mail-settings', [MailController::class, 'show'], [AuthMiddleware::class]);
+    $router->add('GET', '/api/mail-settings/delivery', [MailController::class, 'delivery'], [AuthMiddleware::class]);
+    $router->add('POST', '/api/mail-settings/test', [MailController::class, 'test'], [CsrfMiddleware::class, AuthMiddleware::class]);
+    $router->add('POST', '/api/colleges/{id}/invite-admin', [MailController::class, 'inviteAdmin'], [CsrfMiddleware::class, AuthMiddleware::class]);
     $router->add('POST', '/api/auth/logout', [AuthController::class, 'logout'], [CsrfMiddleware::class, AuthMiddleware::class]);
     $router->add('GET', '/api/auth/me', [AuthController::class, 'me'], [AuthMiddleware::class]);
     $router->add('POST', '/api/auth/password', [AuthController::class, 'changePassword'], [CsrfMiddleware::class, AuthMiddleware::class]);
@@ -85,6 +121,8 @@ return static function (Router $router): void {
     $router->add('GET', '/api/attendance/sessions/{id}', [AttendanceController::class, 'sessionAttendance'], [...$tenantMw, RbacMiddleware::require('attendance.mark', ['F', 'S', 'R'])]);
 
     // Authorized File Downloads
+    $router->add('POST', '/api/materials', [FileController::class, 'uploadMaterial'], [...$tenantMw, RbacMiddleware::require('courses.manage', ['F', 'S'])]);
+    $router->add('GET', '/api/materials/{id}/view', [FileController::class, 'viewMaterial'], [...$tenantMw, RbacMiddleware::require('courses.manage', ['F', 'S', 'R'])]);
     $router->add('GET', '/api/materials/{id}/download', [FileController::class, 'downloadMaterial'], [...$tenantMw, RbacMiddleware::require('courses.manage', ['F', 'S', 'R'])]);
 
     // CRT Tracks

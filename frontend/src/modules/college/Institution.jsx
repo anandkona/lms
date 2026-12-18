@@ -7,7 +7,11 @@ import useStore from '../../ui/useStore';
 import { confirm, run } from '../../ui/feedback';
 import { rows, update } from '../../demo/db';
 import { collegeHours, collegePeriods, saveCollegeSettings, subscriptionState } from '../../demo/lms';
+import { phoneError } from '../../ui/validation';
+import SubscriptionCard from './SubscriptionCard';
+
 import { TIME_OPTIONS, timeRange } from '../../ui/time';
+import AddIcon from '@mui/icons-material/Add';
 import { useAuth } from '../../auth/AuthContext';
 
 /* Module 3: institution profile, grading rules, exam and attendance rules */
@@ -23,14 +27,16 @@ export default function Institution() {
 
   const saveProfile = async () => {
     if (!p.name || !/^\S+@\S+\.\S+$/.test(p.email)) return run(() => { throw new Error('Name and a valid email are required'); });
+    const phoneProblem = phoneError(p.phone); if (phoneProblem) return run(() => { throw new Error(phoneProblem); });
     if (!await confirm({ title: 'Save institution profile?', ok: 'Save' })) return;
     await run(async () => update('colleges', college.id, p, 'college.profile.update'), 'Profile saved');
   };
   const hours0 = collegeHours();
-  const [hrs, setHrs] = useState({ day_start: hours0.start, day_end: hours0.end, lunch_start: hours0.lunchStart || '', lunch_end: hours0.lunchEnd || '', period_minutes: hours0.period });
+  const [hrs, setHrs] = useState({ day_start: hours0.start, day_end: hours0.end, lunch_start: hours0.lunchStart || '', lunch_end: hours0.lunchEnd || '', period_minutes: hours0.period, breaks: hours0.breaks.map((b) => ({ ...b })) });
+  const setBreak = (i, k, v) => setHrs({ ...hrs, breaks: hrs.breaks.map((b, j) => (j === i ? { ...b, [k]: v } : b)) });
   const saveTimings = async () => {
     if (!await confirm({ title: 'Save college timings?', text: `Classes can be scheduled from ${timeRange(hrs.day_start, hrs.day_end)}. Timetables show every ${hrs.period_minutes}-minute period in this window.`, ok: 'Save timings' })) return;
-    await run(() => saveCollegeSettings({ ...hrs, period_minutes: Number(hrs.period_minutes), lunch_start: hrs.lunch_start || null, lunch_end: hrs.lunch_end || null }), 'College timings saved');
+    await run(() => saveCollegeSettings({ ...hrs, period_minutes: Number(hrs.period_minutes), lunch_start: hrs.lunch_start || null, lunch_end: hrs.lunch_end || null, breaks: hrs.breaks.filter((b) => b.start).map((b) => ({ start: b.start, minutes: Number(b.minutes) })) }), 'College timings saved');
   };
   const saveRules = async () => {
     const bands = [...s.grade_bands].map((b) => ({ grade: b.grade.trim(), min: Number(b.min) })).sort((a, b) => b.min - a.min);
@@ -49,6 +55,7 @@ export default function Institution() {
   return (
     <Box>
       <PageHeader icon={<ApartmentIcon />} title="Institution & Settings" subtitle="Profile, grading rules, exam integrity and attendance rules" quote="Your campus, your rules." art="building" />
+      <SubscriptionCard />
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, lg: 5 }}>
           <Section title="Institution profile">
@@ -62,7 +69,7 @@ export default function Institution() {
               <TextField size="small" label="Logo URL" value={p.logo_url ?? ''} onChange={(e) => setP({ ...p, logo_url: e.target.value })} disabled={!write} helperText="Used on certificates and the college portal" />
               {p.logo_url && <Box component="img" src={p.logo_url} alt="College logo" sx={{ height: 56, objectFit: 'contain', alignSelf: 'flex-start' }} />}
               <TextField size="small" label="College code" value={college.code} disabled helperText="Set by Agnes IT Solutions" />
-              <Alert severity={subscriptionState(college) === 'active' ? 'success' : 'warning'}>Subscription {subscriptionState(college)} · ends {college.ends_at}. Licence: {college.max_students} students, {college.max_faculty} faculty, {college.max_admins} admins.</Alert>
+              <Typography variant="caption" color="text.secondary">Seats and access dates are shown at the top of this page and on the dashboard.</Typography>
               {write && <Button variant="contained" onClick={saveProfile}>Save profile</Button>}
             </Box>
           </Section>
@@ -85,8 +92,24 @@ export default function Institution() {
                 </TextField>
               </Grid>
             </Grid>
-            <Box display="flex" gap={0.75} flexWrap="wrap" mt={2}>
-              {collegePeriods().map((pd) => <Chip key={pd.start} size="small" variant={pd.lunch ? 'filled' : 'outlined'} label={`${pd.lunch ? 'Lunch · ' : ''}${timeRange(pd.start, pd.end)}`} />)}
+            {/* optional short breaks (e.g. 5 minutes between periods) */}
+            <Typography variant="subtitle2" mt={2.5} mb={1}>Short breaks <Typography component="span" variant="caption" color="text.secondary">(optional · 5 to 30 minutes each)</Typography></Typography>
+            {hrs.breaks.map((b, i) => (
+              <Box key={i} display="flex" alignItems="center" gap={1.5} mb={1.25}>
+                <TextField select size="small" label={`Break ${i + 1} starts`} value={b.start || ''} disabled={!write} onChange={(e) => setBreak(i, 'start', e.target.value)} sx={{ width: 170 }} slotProps={{ select: { MenuProps: { PaperProps: { sx: { maxHeight: 300 } } } } }}>
+                  {TIME_OPTIONS.filter((o) => o.value >= hrs.day_start && o.value < hrs.day_end).map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
+                </TextField>
+                <TextField select size="small" label="Length" value={b.minutes} disabled={!write} onChange={(e) => setBreak(i, 'minutes', Number(e.target.value))} sx={{ width: 130 }}>
+                  {[5, 10, 15, 20, 30].map((m) => <MenuItem key={m} value={m}>{m} minutes</MenuItem>)}
+                </TextField>
+                {write && <Button color="error" size="small" onClick={() => setHrs({ ...hrs, breaks: hrs.breaks.filter((_, j) => j !== i) })}>Remove</Button>}
+              </Box>
+            ))}
+            {write && <Button size="small" startIcon={<AddIcon />} onClick={() => setHrs({ ...hrs, breaks: [...hrs.breaks, { start: '', minutes: 5 }] })}>Add a short break</Button>}
+            {!hrs.breaks.length && !write && <Typography variant="body2" color="text.secondary">No short breaks.</Typography>}
+            <Typography variant="caption" color="text.secondary" display="block" mt={2}>Timetable periods with these settings (preview):</Typography>
+            <Box display="flex" gap={0.75} flexWrap="wrap" mt={0.75}>
+              {collegePeriods({ start: hrs.day_start, end: hrs.day_end, lunchStart: hrs.lunch_start || null, lunchEnd: hrs.lunch_end || null, period: Number(hrs.period_minutes) || 60, breaks: hrs.breaks.filter((b) => b.start).map((b) => ({ start: b.start, minutes: Number(b.minutes) })).sort((a, b) => a.start.localeCompare(b.start)) }).map((pd) => <Chip key={pd.start} size="small" variant={pd.lunch || pd.brk ? 'filled' : 'outlined'} color={pd.brk ? 'warning' : 'default'} label={`${pd.lunch ? 'Lunch · ' : pd.brk ? 'Break · ' : ''}${timeRange(pd.start, pd.end)}`} />)}
             </Box>
             {write && <Box mt={2}><Button variant="contained" onClick={saveTimings}>Save timings</Button></Box>}
           </Section>

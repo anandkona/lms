@@ -2,6 +2,7 @@
 import Swal from 'sweetalert2';
 import { Avatar, Box, Button, Grid2 as Grid, Paper, TextField, Typography } from '@mui/material';
 import { BRAND_NAVY, BRAND_ORANGE } from '../../theme';
+import PasswordField from '../../ui/PasswordField';
 
 export default function ProfilePage({ user, onUserUpdate, api, notify }) {
   const [fullName, setFullName] = useState(user?.full_name || '');
@@ -57,7 +58,7 @@ export default function ProfilePage({ user, onUserUpdate, api, notify }) {
           </Box>
           <Box component="form" display="flex" flexDirection="column" gap={2} onSubmit={handleSave}>
             <TextField label="Full Name" size="small" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
-            <TextField label="New Password (leave blank to keep)" type="password" size="small" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordField label="New Password (leave blank to keep)" size="small" value={password} onChange={(e) => setPassword(e.target.value)} />
             <Button type="submit" variant="contained" sx={{ bgcolor: BRAND_ORANGE }}>Save Profile</Button>
           </Box>
         </Paper>

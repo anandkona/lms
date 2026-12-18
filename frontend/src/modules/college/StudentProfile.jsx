@@ -75,7 +75,7 @@ export function SectionPanel({ section, user, batches }) {
       <AnimatePresence mode="wait" initial={false}>
         {editing ? (
           <motion.div key="edit" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: '1fr 1fr' }, gap: 2 }}>
               {fields.map((fd) => <Box key={fd.name} sx={{ gridColumn: fd.half ? 'auto' : '1 / -1' }}><FieldInput fd={fd} value={form[fd.name]} onChange={(v) => setForm((f) => ({ ...f, [fd.name]: v }))} /></Box>)}
             </Box>
             {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
@@ -128,7 +128,7 @@ export default function StudentProfile({ initialTab = 'personal' }) {
         </Box>
         <Box flexGrow={1} minWidth={220}>
           <Typography variant="h5" lineHeight={1.2}>{u.full_name}</Typography>
-          <Box display="flex" alignItems="center" gap={0.75} mt={0.5} color="text.secondary"><BadgeOutlinedIcon sx={{ fontSize: 18 }} /><Typography variant="body2">Student ID <b style={{ fontWeight: 600, color: '#1F2337' }}>{u.roll_number}</b>{u.admission_number ? ` · Adm. ${u.admission_number}` : ''}</Typography></Box>
+          <Box display="flex" alignItems="center" gap={0.75} mt={0.5} color="text.secondary"><BadgeOutlinedIcon sx={{ fontSize: 18 }} /><Typography variant="body2">Student ID <b style={{ fontWeight: 600, color: 'text.primary' }}>{u.roll_number}</b>{u.admission_number ? ` · Adm. ${u.admission_number}` : ''}</Typography></Box>
           <Typography variant="body2" color="text.secondary" mt={0.25}>{[u.programme, u.department, batch, u.section && `Section ${u.section}`, u.semester && `Sem ${u.semester}`].filter(Boolean).join(' · ')}</Typography>
           <Box display="flex" gap={0.75} mt={1} flexWrap="wrap">
             {u.cgpa != null && <Chip size="small" label={`CGPA ${u.cgpa}`} color="primary" variant="outlined" />}

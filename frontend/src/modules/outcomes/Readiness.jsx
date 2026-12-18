@@ -10,6 +10,7 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
 import { Meter, PageHeader, Ring, Section, StatGrid, StatusChip } from '../../ui/kit';
 import DataTable from '../../ui/DataTable';
+import { downloadResumePdf } from '../../ui/exportPdf';
 import useStore from '../../ui/useStore';
 import { confirm, run } from '../../ui/feedback';
 import { rows } from '../../demo/db';
@@ -42,10 +43,10 @@ export function ReadinessStudent() {
       ]} />
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, md: 4 }}><Section title="Skill readiness overview">
-          <Box height={260}><ResponsiveContainer><RadarChart data={AREAS.map(([k, l]) => ({ area: l, v: r?.[k] || 0 }))}><PolarGrid /><PolarAngleAxis dataKey="area" tick={{ fontSize: 12 }} /><PolarRadiusAxis domain={[0, 100]} tick={false} /><Radar dataKey="v" stroke="#6C47FF" fill="#6C47FF" fillOpacity={0.25} /></RadarChart></ResponsiveContainer></Box>
+          <Box height={260}><ResponsiveContainer><RadarChart data={AREAS.map(([k, l]) => ({ area: l, v: r?.[k] || 0 }))}><PolarGrid /><PolarAngleAxis dataKey="area" tick={{ fontSize: 12 }} /><PolarRadiusAxis domain={[0, 100]} tick={false} /><Radar dataKey="v" stroke="#4F46E5" fill="#4F46E5" fillOpacity={0.25} /></RadarChart></ResponsiveContainer></Box>
         </Section></Grid>
         <Grid size={{ xs: 12, md: 4 }}><Section title="Skills progress">
-          {AREAS.map(([k, l], i) => <Box key={k} mb={1.8}><Box display="flex" justifyContent="space-between"><Typography variant="body2">{l}</Typography><StatusChip status={r?.[k] >= 80 ? 'approved' : r?.[k] >= 65 ? 'active' : 'pending'} label={r?.[k] >= 80 ? 'Strong' : r?.[k] >= 65 ? 'Good' : 'Improve'} /></Box><Meter value={r?.[k] || 0} color={['#6C47FF', '#7357E8', '#22B573', '#F5A623'][i]} /></Box>)}
+          {AREAS.map(([k, l], i) => <Box key={k} mb={1.8}><Box display="flex" justifyContent="space-between"><Typography variant="body2">{l}</Typography><StatusChip status={r?.[k] >= 80 ? 'approved' : r?.[k] >= 65 ? 'active' : 'pending'} label={r?.[k] >= 80 ? 'Strong' : r?.[k] >= 65 ? 'Good' : 'Improve'} /></Box><Meter value={r?.[k] || 0} color={['#4F46E5', '#818CF8', '#22B573', '#F43F5E'][i]} /></Box>)}
           <Typography variant="caption" color="text.secondary" display="block">How the score is calculated: {Object.entries(readinessWeights()).map(([k, v]) => `${k} ${v}%`).join(' · ')}</Typography>
           <Typography variant="caption" color="text.secondary">Tiers: {TIERS.join(' → ')}</Typography>
           {r?.review && <Alert severity="info" sx={{ mt: 1 }}><b>{r.reviewed_by}:</b> {r.review}</Alert>}
@@ -64,7 +65,7 @@ export function ReadinessStudent() {
             <Box display="flex" gap={1} flexWrap="wrap">
               <Button variant="contained" onClick={async () => { if (await confirm({ title: 'Save your resume?', ok: 'Save' })) await run(() => saveResume(cv), 'Resume saved'); }}>Save resume</Button>
               <Button variant="outlined" startIcon={<AutoAwesomeIcon />} onClick={async () => { const t = await run(() => useAi('resume_feedback', cv.projects)); if (t) setFb(t); }}>Get AI feedback</Button>
-              <Button onClick={() => window.print()}>Print / save PDF</Button>
+              <Button onClick={() => run(() => downloadResumePdf({ name: user.full_name, email: user.email, ...cv, skills: user.skills || [] }), 'Resume PDF downloaded')}>Download PDF</Button>
             </Box>
             {fb && <Alert severity="info" sx={{ whiteSpace: 'pre-line' }}>{fb}</Alert>}
           </Box>
@@ -93,8 +94,8 @@ export function ReadinessStaff() {
     <Box>
       <PageHeader icon={<RocketLaunchIcon />} title="Placement Readiness" subtitle="Aggregated aptitude, technical, coding and communication scores, tiers and skill gaps" quote="Every student placement-ready." art="target" />
       <Grid container spacing={2} mb={2.5}>
-        <Grid size={{ xs: 12, md: 7 }}><Section title="Students by tier"><Box height={240}><ResponsiveContainer><BarChart data={dist}><CartesianGrid strokeDasharray="3 3" stroke="#E5EAF2" /><XAxis dataKey="t" tick={{ fontSize: 12 }} /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="n" name="Students" fill="#6C47FF" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></Box></Section></Grid>
-        <Grid size={{ xs: 12, md: 5 }}><Section title="Average by area">{AREAS.map(([k, l], i) => { const v = list.length ? Math.round(list.reduce((s, x) => s + (x.r?.[k] || 0), 0) / list.length) : 0; return <Box key={k} mb={1.6}><Typography variant="body2">{l}</Typography><Meter value={v} color={['#6C47FF', '#7357E8', '#22B573', '#F5A623'][i]} /></Box>; })}</Section></Grid>
+        <Grid size={{ xs: 12, md: 7 }}><Section title="Students by tier"><Box height={240}><ResponsiveContainer><BarChart data={dist}><CartesianGrid strokeDasharray="3 3" stroke="#E5EAF2" /><XAxis dataKey="t" tick={{ fontSize: 12 }} /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="n" name="Students" fill="#4F46E5" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></Box></Section></Grid>
+        <Grid size={{ xs: 12, md: 5 }}><Section title="Average by area">{AREAS.map(([k, l], i) => { const v = list.length ? Math.round(list.reduce((s, x) => s + (x.r?.[k] || 0), 0) / list.length) : 0; return <Box key={k} mb={1.6}><Typography variant="body2">{l}</Typography><Meter value={v} color={['#4F46E5', '#818CF8', '#22B573', '#F43F5E'][i]} /></Box>; })}</Section></Grid>
       </Grid>
       <DataTable rows={list} exportName="readiness" filters={[{ key: 'tier', label: 'Tier', options: TIERS }, { key: 'department', label: 'Dept', options: [...new Set(list.map((s) => s.department))] }]}
         columns={[{ key: 'full_name', label: 'Student' }, { key: 'roll_number', label: 'Roll no.' }, { key: 'department', label: 'Dept' }, ...AREAS.map(([k, l]) => ({ key: k, label: l, value: (s) => s.r?.[k] ?? 0 })),

@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+!.env.example
+lms-frontend
+tests
+backups
+storage
+node_modules
+*.md

@@ -27,20 +27,44 @@ final class AuthController
             Response::error('Email and password are required', 422);
         }
 
+        $guard = new \App\Services\StudentAuthService();
+        if ($guard->isLocked($email, 'STAFF')) {
+            Response::error('Too many wrong attempts. Try again after 15 minutes, or use "Forgot password".', 429);
+        }
         $user = (new UserRepository())->findByEmail($email);
-        if (!$user || $user['status'] !== 'active' || !password_verify($password, $user['password_hash'])) {
+        /* 'invited' = a College Admin created at onboarding who has not signed in yet; the first sign-in activates the account */
+        if (!$user || !in_array($user['status'], ['active', 'invited'], true) || !password_verify($password, $user['password_hash'])) {
+            $guard->noteFailure($email, 'STAFF');
             Response::error('Invalid credentials', 401);
+        }
+        $guard->clearFailures($email, 'STAFF');
+        if ($user['user_type'] === 'student') { // only said after the right password, so it reveals nothing
+            Response::error('Students sign in with their roll number. Choose "Student" above.', 403);
+        }
+        if ($user['status'] === 'invited') {
+            Database::connection()->prepare("UPDATE users SET status = 'active' WHERE id = :id AND status = 'invited'")->execute(['id' => $user['id']]);
+            $user['status'] = 'active';
         }
 
         Auth::login($user);
         AuditLogger::log('auth.login', 'users', (int)$user['id']);
 
-        Response::json([
+        $out = [
             'ok' => true,
             'user' => Auth::user(),
             'permissions' => $this->loadPermissions((int)$user['id']),
             'csrf_token' => Csrf::token(),
-        ]);
+        ];
+        /* the app's data comes with the answer: saves the browser a second request right after signing in */
+        try {
+            $dc = new DataController();
+            if (!$dc->onHold(Auth::user())) { // an on-hold college gets no data: the app's normal load then shows the on-hold message
+                $out['data'] = $dc->payload(Auth::user());
+            }
+        } catch (\Throwable $e) {
+            error_log('login payload: ' . $e->getMessage()); // the app then loads it with GET /api/data/bootstrap as before
+        }
+        Response::json($out);
     }
 
     public function logout(Request $request): never

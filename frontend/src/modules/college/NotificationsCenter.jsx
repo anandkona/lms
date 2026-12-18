@@ -1,7 +1,8 @@
 ﻿/* Notification centre: filters with counts, search, Today / Yesterday / Earlier groups,
    coloured type icons, and per-item read / unread / dismiss with animations. */
+import SearchBox from '../../ui/SearchBox';
 import React, { useMemo, useState } from 'react';
-import { Box, Button, IconButton, InputAdornment, Paper, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, Button, IconButton, Paper, Tooltip, Typography } from '@mui/material';
 import NotificationsIcon from '@mui/icons-material/Notifications';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
@@ -11,7 +12,6 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined';
 import MarkEmailUnreadOutlinedIcon from '@mui/icons-material/MarkEmailUnreadOutlined';
 import CloseIcon from '@mui/icons-material/Close';
-import SearchIcon from '@mui/icons-material/Search';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Empty, PageHeader, StatGrid } from '../../ui/kit';
 import useStore from '../../ui/useStore';
@@ -20,9 +20,9 @@ import { dismissNotification, markAllRead, markRead, markUnread, myNotifications
 import { useAuth } from '../../auth/AuthContext';
 
 const TYPES = {
-  announcement: { label: 'Announcement', plural: 'Announcements', icon: <CampaignOutlinedIcon />, c: '#6C47FF', bg: '#F3F0FF' },
-  reminder: { label: 'Reminder', plural: 'Reminders', icon: <AlarmOutlinedIcon />, c: '#F97316', bg: '#FFF1E6' },
-  system: { label: 'System', plural: 'System', icon: <InfoOutlinedIcon />, c: '#14B8A6', bg: '#E6FBF8' },
+  announcement: { label: 'Announcement', plural: 'Announcements', icon: <CampaignOutlinedIcon />, c: '#4F46E5', bg: 'rgba(99,102,241,.12)' },
+  reminder: { label: 'Reminder', plural: 'Reminders', icon: <AlarmOutlinedIcon />, c: '#F97316', bg: 'rgba(249,115,22,.12)' },
+  system: { label: 'System', plural: 'System', icon: <InfoOutlinedIcon />, c: '#14B8A6', bg: 'rgba(20,184,166,.12)' },
 };
 const typeOf = (n) => TYPES[n.type] || TYPES.system;
 
@@ -76,22 +76,21 @@ export default function NotificationsCenter() {
       <Paper sx={{ p: { xs: 1.5, md: 2 } }}>
         {/* Filters + search */}
         <Box display="flex" alignItems="center" gap={1} flexWrap="wrap" mb={1.5}>
-          <Box role="tablist" aria-label="Filter notifications" sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', p: 0.5, borderRadius: 3, bgcolor: '#F4F3F8' }}>
+          <Box role="tablist" aria-label="Filter notifications" sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', p: 0.5, borderRadius: 3, bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(255,255,255,.05)' : 'rgba(99,102,241,.06)') }}>
             {filters.map(([k, label, count]) => {
               const on = filter === k;
               return (
                 <Box key={k} component="button" type="button" role="tab" aria-selected={on} onClick={() => setFilter(k)}
                   sx={{ all: 'unset', cursor: 'pointer', position: 'relative', px: 1.5, py: 0.6, borderRadius: 2.5, fontSize: 13.5, color: on ? '#fff' : 'text.secondary', fontWeight: on ? 500 : 400, display: 'flex', alignItems: 'center', gap: 0.75,
-                    '&:hover': { color: on ? '#fff' : 'text.primary' }, '&:focus-visible': { outline: '2px solid #6C47FF' } }}>
-                  {on && <motion.span layoutId="notif-filter" transition={{ type: 'spring', stiffness: 420, damping: 34 }} style={{ position: 'absolute', inset: 0, borderRadius: 10, background: '#6C47FF' }} />}
+                    '&:hover': { color: on ? '#fff' : 'text.primary' }, '&:focus-visible': { outline: '2px solid #4F46E5' } }}>
+                  {on && <motion.span layoutId="notif-filter" transition={{ type: 'spring', stiffness: 420, damping: 34 }} style={{ position: 'absolute', inset: 0, borderRadius: 10, background: '#4F46E5' }} />}
                   <span style={{ position: 'relative' }}>{label}</span>
                   <Box component="span" sx={{ position: 'relative', minWidth: 20, px: 0.6, borderRadius: 99, fontSize: 11.5, lineHeight: '18px', textAlign: 'center', bgcolor: on ? 'rgba(255,255,255,.25)' : '#fff', color: on ? '#fff' : 'text.secondary' }}>{count}</Box>
                 </Box>
               );
             })}
           </Box>
-          <TextField size="small" placeholder="Search notifications" value={q} onChange={(e) => setQ(e.target.value)} sx={{ ml: 'auto', width: { xs: '100%', sm: 260 } }}
-            InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }} />
+          <SearchBox placeholder="Search notifications" value={q} onChange={setQ} values={() => myNotifications().flatMap((n) => [n.title, n.body])} sx={{ ml: 'auto', width: { xs: '100%', sm: 260 } }} />
         </Box>
 
         {/* Grouped list */}
@@ -107,7 +106,7 @@ export default function NotificationsCenter() {
                     onClick={() => fresh && markRead(n.id)}
                     sx={{ position: 'relative', display: 'flex', alignItems: 'flex-start', gap: 1.5, p: 1.5, mb: 0.75, borderRadius: 2.5, cursor: fresh ? 'pointer' : 'default', overflow: 'hidden',
                       bgcolor: fresh ? t.bg : 'transparent', border: '1px solid', borderColor: fresh ? 'transparent' : '#EEF0F5', transition: 'background-color .25s, box-shadow .2s, transform .2s',
-                      '&:hover': { boxShadow: '0 8px 22px rgba(31,35,55,.08)', transform: 'translateY(-1px)', bgcolor: fresh ? t.bg : '#FAFAFD' },
+                      '&:hover': { boxShadow: '0 8px 22px rgba(30,27,75,.08)', transform: 'translateY(-1px)', bgcolor: fresh ? t.bg : '#FAFAFD' },
                       '&:hover .n-actions': { opacity: 1 },
                       '&::before': fresh ? { content: '""', position: 'absolute', left: 0, top: 10, bottom: 10, width: 3, borderRadius: 3, bgcolor: t.c } : {} }}>
                     <Box sx={{ width: 40, height: 40, borderRadius: 2.5, flexShrink: 0, display: 'grid', placeItems: 'center', color: t.c, bgcolor: fresh ? '#fff' : t.bg, '& svg': { fontSize: 21 } }}>{t.icon}</Box>

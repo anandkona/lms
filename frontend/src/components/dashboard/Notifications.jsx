@@ -5,8 +5,8 @@ import { BRAND_BLUE, BRAND_NAVY } from '../../theme/theme';
 
 const items = [
   { text: 'New result published for Database Management Systems', time: '2 hours ago', color: '#10b981' },
-  { text: 'Exam schedule updated for Data Structures', time: '5 hours ago', color: '#f59e0b' },
-  { text: 'New study material available for Web Technologies', time: '1 day ago', color: '#6C47FF' },
+  { text: 'Exam schedule updated for Data Structures', time: '5 hours ago', color: '#F43F5E' },
+  { text: 'New study material available for Web Technologies', time: '1 day ago', color: '#4F46E5' },
 ];
 
 export default function Notifications() {

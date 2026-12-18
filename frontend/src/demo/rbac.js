@@ -23,7 +23,7 @@ export const DEFAULT_MATRIX = {
   'sessions.manage': ['Schedule sessions', '-', 'F', 'S', 'S', 'R'],
   'attendance.mark': ['Mark attendance', '-', 'F', 'R', 'S', 'R'],
   'questions.manage': ['Question bank', '-', 'F', 'R', 'S', '-'],
-  'assessments.manage': ['Create/publish assessments', '-', 'F', '-', 'S', '-'],
+  'assessments.manage': ['Create/publish assessments', '-', 'F', 'S', 'S', '-'], /* HOD: only the requests sent to them */
   'exams.take': ['Take exams', '-', '-', '-', '-', 'S'],
   'results.manage': ['Grade and publish results', '-', 'F', 'R', 'S', 'R'],
   'assignments.manage': ['Assignments', '-', 'F', 'R', 'S', 'S'],

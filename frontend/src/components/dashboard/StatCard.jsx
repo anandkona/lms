@@ -16,7 +16,8 @@ export default function StatCard({ item }) {
   return (
     <Paper
       sx={{
-        p: 2,
+        p: 2.75,
+        minHeight: 104,
         borderRadius: 1.5,
         display: 'flex',
         alignItems: 'center',
@@ -25,14 +26,14 @@ export default function StatCard({ item }) {
         transition: 'transform 0.2s ease, box-shadow 0.2s ease',
         '&:hover': {
           transform: 'translateY(-3px)',
-          boxShadow: '0 10px 24px rgba(30,21,56, 0.1)',
+          boxShadow: '0 10px 24px rgba(30,27,75, 0.1)',
         },
       }}
     >
       <Box
         sx={{
-          width: 48,
-          height: 48,
+          width: 56,
+          height: 56,
           borderRadius: '50%',
           bgcolor: item.bg,
           color: item.color,

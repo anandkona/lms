@@ -8,7 +8,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckIcon from '@mui/icons-material/Check';
 import { COLORS } from '../theme/theme';
 
-export const AI_GRADIENT = `linear-gradient(135deg, ${COLORS.primary} 0%, #A855F7 55%, #EC4899 100%)`;
+export const AI_GRADIENT = `linear-gradient(135deg, ${COLORS.primary} 0%, #818CF8 55%, #EC4899 100%)`;
 
 /* Gradient avatar with a soft glow; the glow pulses while the AI is thinking or writing */
 export function AiAvatar({ size = 34, active = false }) {
@@ -18,7 +18,7 @@ export function AiAvatar({ size = 34, active = false }) {
         <Box component={motion.div} animate={{ scale: [1, 1.35, 1], opacity: [0.55, 0, 0.55] }} transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
           sx={{ position: 'absolute', inset: 0, borderRadius: '50%', background: AI_GRADIENT }} />
       )}
-      <Box sx={{ position: 'relative', width: size, height: size, borderRadius: '50%', background: AI_GRADIENT, display: 'grid', placeItems: 'center', color: '#fff', boxShadow: '0 4px 14px rgba(108,71,255,.35)' }}>
+      <Box sx={{ position: 'relative', width: size, height: size, borderRadius: '50%', background: AI_GRADIENT, display: 'grid', placeItems: 'center', color: '#fff', boxShadow: '0 4px 14px rgba(79,70,229,.35)' }}>
         <AutoAwesomeIcon sx={{ fontSize: size * 0.52 }} />
       </Box>
     </Box>
@@ -66,7 +66,7 @@ function inline(text, keyBase) {
     if (m.index > last) out.push(text.slice(last, m.index));
     const t = m[0];
     const k = `${keyBase}-${i++}`;
-    if (t.startsWith('`')) out.push(<Box key={k} component="code" sx={{ px: 0.6, py: 0.1, borderRadius: 1, bgcolor: 'rgba(108,71,255,.08)', color: COLORS.primary, fontFamily: 'ui-monospace, Consolas, monospace', fontSize: '0.88em' }}>{t.slice(1, -1)}</Box>);
+    if (t.startsWith('`')) out.push(<Box key={k} component="code" sx={{ px: 0.6, py: 0.1, borderRadius: 1, bgcolor: 'rgba(79,70,229,.08)', color: COLORS.primary, fontFamily: 'ui-monospace, Consolas, monospace', fontSize: '0.88em' }}>{t.slice(1, -1)}</Box>);
     else if (t.startsWith('**')) out.push(<Box key={k} component="strong" sx={{ fontWeight: 600 }}>{t.slice(2, -2)}</Box>);
     else if (t.startsWith('[')) { const [, label, href] = t.match(/\[([^\]]+)\]\(([^)]+)\)/); out.push(<a key={k} href={/^https?:/.test(href) ? href : undefined} target="_blank" rel="noreferrer" style={{ color: COLORS.primary }}>{label}</a>); }
     else out.push(<em key={k}>{t.slice(1, -1)}</em>);
@@ -134,7 +134,7 @@ export function Markdown({ text = '', streaming = false }) {
           case 'hr': return <Box key={k} component="hr" sx={{ border: 0, borderTop: '1px solid', borderColor: 'divider', my: 1.5 }} />;
           case 'table': return (
             <Box key={k} sx={{ my: 1.25, overflowX: 'auto' }}>
-              <Box component="table" sx={{ borderCollapse: 'collapse', fontSize: 13.5, '& th, & td': { border: '1px solid', borderColor: 'divider', px: 1.25, py: 0.6, textAlign: 'left' }, '& th': { bgcolor: 'rgba(108,71,255,.06)', fontWeight: 600 } }}>
+              <Box component="table" sx={{ borderCollapse: 'collapse', fontSize: 13.5, '& th, & td': { border: '1px solid', borderColor: 'divider', px: 1.25, py: 0.6, textAlign: 'left' }, '& th': { bgcolor: 'rgba(79,70,229,.06)', fontWeight: 600 } }}>
                 <thead><tr>{b.head.map((c, j) => <th key={j}>{inline(c, `${k}h${j}`)}</th>)}</tr></thead>
                 <tbody>{b.rows.map((r, ri) => <tr key={ri}>{r.map((c, j) => <td key={j}>{inline(c, `${k}r${ri}c${j}`)}</td>)}</tr>)}</tbody>
               </Box>

@@ -1,7 +1,7 @@
 ﻿/* Lightweight confetti burst on a full-screen canvas: no library needed.
    Used to celebrate wins such as submitting an exam or issuing a certificate.
    Does nothing when the user prefers reduced motion. */
-const COLORS = ['#6C47FF', '#8B5CF6', '#22C55E', '#F59E0B', '#EC4899', '#06B6D4', '#3B82F6'];
+const COLORS = ['#4F46E5', '#818CF8', '#22C55E', '#F43F5E', '#EC4899', '#06B6D4', '#6366F1'];
 
 export function confetti({ count = 140, origin = { x: 0.5, y: 0.35 } } = {}) {
   if (typeof window === 'undefined') return;

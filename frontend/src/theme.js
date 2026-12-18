@@ -1,7 +1,7 @@
 ﻿import { createTheme } from '@mui/material/styles';
 
-export const BRAND_NAVY = '#24174A';
-export const BRAND_ORANGE = '#6C47FF'; // accent: matches the blue theme in theme/theme.js
+export const BRAND_NAVY = '#1E1B4B';
+export const BRAND_ORANGE = '#4F46E5'; // accent: matches the blue theme in theme/theme.js
 export const NEU_BG = '#f6f8fa';
 export const NEU_SHADOW = '0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04)';
 export const NEU_INSET = 'inset 0 1px 2px rgba(16, 24, 40, 0.06)';

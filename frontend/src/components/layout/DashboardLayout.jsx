@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { startTransition, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Box, Button, Toolbar, Typography } from '@mui/material';
+import { Box, IconButton, Toolbar, Typography } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -37,11 +37,10 @@ function BackBar({ portal }) {
   return (
     <Box component={motion.div} initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
       sx={{ display: 'flex', alignItems: 'center', gap: 1.25, mb: 1.5, flexWrap: 'wrap' }}>
-      <Button size="small" startIcon={<ArrowBackIcon sx={{ transition: 'transform .2s' }} />} onClick={back} aria-label="Go back"
-        sx={{ borderRadius: 99, px: 1.5, py: 0.4, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', color: 'text.primary', fontWeight: 500,
-          '&:hover': { bgcolor: 'background.paper', borderColor: 'primary.main', color: 'primary.main', '& svg': { transform: 'translateX(-3px)' } } }}>
-        Back
-      </Button>
+      <IconButton size="small" onClick={back} aria-label="Go back" title="Back"
+        sx={{ color: 'text.primary', width: 36, height: 36, borderRadius: 0, '&:hover': { bgcolor: 'transparent', color: 'primary.main', '& svg': { transform: 'translateX(-3px)' } } }}>
+        <ArrowBackIcon sx={{ fontSize: 26, transition: 'transform .2s' }} />
+      </IconButton>
       <Box component="nav" aria-label="Breadcrumb" sx={{ display: 'flex', alignItems: 'center', gap: 0.25, minWidth: 0, flexWrap: 'wrap' }}>
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;
@@ -69,11 +68,11 @@ export default function DashboardLayout({ children, onLogout, portal }) {
   const [search, setSearch] = useState('');
   // Remembered across pages and visits
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(KEY) === '1');
-  const toggle = () => setCollapsed((c) => { localStorage.setItem(KEY, c ? '0' : '1'); return !c; });
+  const toggle = () => startTransition(() => setCollapsed((c) => { try { localStorage.setItem(KEY, c ? '0' : '1'); } catch { /* private mode */ } return !c; }));
   const location = useLocation();
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default', overflowX: 'hidden' }}>
+    <Box sx={{ display: 'flex', minHeight: '100dvh', bgcolor: 'background.default', overflowX: 'hidden' }}>
       {/* Thin progress bar that sweeps across the top on every page change */}
       <Box key={location.pathname} className="route-progress" aria-hidden />
       <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} onLogout={onLogout} portal={portal} collapsed={collapsed} />
@@ -85,7 +84,7 @@ export default function DashboardLayout({ children, onLogout, portal }) {
           <PageTransition key={location.pathname}>{children}</PageTransition>
         </Box>
         {/* Footer: the college on the left, the AGNES platform credit on the right */}
-        <Box component="footer" sx={{ width: '100%', maxWidth: 1680, mx: 'auto', px: { xs: 1.5, sm: 2, md: 2.5 }, py: 1.5, mt: 1, borderTop: '1px solid', borderColor: 'divider',
+        <Box component="footer" sx={{ width: '100%', maxWidth: 1680, mx: 'auto', px: { xs: 1.5, sm: 2, md: 2.5 }, py: 0.5, mt: 0, borderTop: '1px solid', borderColor: 'divider',
           display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap', color: 'text.secondary', fontSize: 12.5 }}>
           <Typography variant="caption" color="text.secondary">© {new Date().getFullYear()} {college?.name || 'Agnes IT Solutions'}</Typography>
           <Typography variant="caption" color="text.secondary">{platform} · Powered by <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>Agnes IT Solutions</Box></Typography>

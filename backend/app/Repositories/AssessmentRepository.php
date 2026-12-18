@@ -7,6 +7,11 @@ final class AssessmentRepository extends BaseRepository
 {
     public function listAssessments(): array
     {
+        if (\App\Services\FacultyScope::applies()) { // a trainer sees only exams they created or that belong to their courses
+            $stmt = $this->pdo()->prepare('SELECT * FROM assessments WHERE college_id = :cid AND deleted_at IS NULL AND (created_by = :me OR course_id IN (' . \App\Services\FacultyScope::COURSES . ')) ORDER BY id DESC');
+            $stmt->execute(['cid' => $this->collegeId(), 'me' => (int)\App\Core\TenantContext::userId()]);
+            return $stmt->fetchAll();
+        }
         $stmt = $this->pdo()->prepare('SELECT * FROM assessments WHERE college_id = :cid AND deleted_at IS NULL ORDER BY id DESC');
         $stmt->execute(['cid' => $this->collegeId()]);
         return $stmt->fetchAll();

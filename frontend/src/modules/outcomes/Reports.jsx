@@ -10,6 +10,7 @@ import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { PageHeader, Section, StatGrid } from '../../ui/kit';
 import DataTable from '../../ui/DataTable';
+import { downloadPdf } from '../../ui/exportPdf';
 import useStore from '../../ui/useStore';
 import { run } from '../../ui/feedback';
 import { db, rows } from '../../demo/db';
@@ -30,9 +31,9 @@ export function Reports() {
 
   const report = useMemo(() => {
     if (role === 'super_admin') {
-      const list = db().colleges.map((c) => ({ id: c.id, name: c.name, location: c.location, ...collegeUsage(c), state: subscriptionState(c), plan: db().plans.find((p) => p.id === c.plan_id)?.name }));
+      const list = db().colleges.filter((c) => !c.deleted_at && inRange(c.created_at)).map((c) => ({ id: c.id, name: c.name, location: c.location, ...collegeUsage(c), state: subscriptionState(c), onboarded: String(c.created_at || '').slice(0, 10), expires: c.ends_at }));
       return { rows: list, chart: list.map((c) => ({ x: c.name.split(' ')[0], v: c.students })), chartLabel: 'Students per college',
-        columns: [{ key: 'name', label: 'College' }, { key: 'location', label: 'Location' }, { key: 'students', label: 'Students' }, { key: 'faculty', label: 'Faculty' }, { key: 'plan', label: 'Plan' }, { key: 'state', label: 'Subscription' }] };
+        columns: [{ key: 'name', label: 'College' }, { key: 'location', label: 'Location' }, { key: 'students', label: 'Students' }, { key: 'faculty', label: 'Faculty' }, { key: 'state', label: 'Status' }, { key: 'onboarded', label: 'Onboarded' }, { key: 'expires', label: 'Valid until' }] };
     }
     let students = rows('users').filter((u) => u.user_type === 'student' && u.status === 'active');
     if (role === 'hod') students = students.filter((s) => s.department === user.department);
@@ -69,18 +70,25 @@ export function Reports() {
   return (
     <Box>
       <PageHeader icon={<AssessmentIcon />} title={role === 'super_admin' ? 'Global Analytics' : 'Reports & Analytics'} subtitle="Filter, preview and export to Excel or PDF" quote="Insights for better decisions." art="chart"
-        actions={<Button variant="outlined" startIcon={<PrintIcon />} onClick={() => window.print()}>Export PDF</Button>} />
+        actions={<Button variant="outlined" startIcon={<PrintIcon />} onClick={() => run(() => downloadPdf({ name: `report_${role === 'super_admin' ? 'colleges' : type}`, title: role === 'super_admin' ? 'Global Analytics' : `${{ students: 'Student performance', faculty: 'Faculty activity', assessments: 'Assessment results' }[type] || 'Attendance'} report`, org: (db().colleges || []).find((c) => c.id === user.college_id)?.name || 'Agnes CRT & LMS', header: report.columns.map((c) => c.label), data: report.rows.map((r) => report.columns.map((c) => (c.value ? c.value(r) : r[c.key]))) }), 'PDF downloaded')}>Export PDF</Button>} />
       <StatGrid items={totals} />
+      {role === 'super_admin' && (
+        <Paper sx={{ p: 2, mb: 2.5, display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Typography variant="body2" color="text.secondary">Colleges onboarded between</Typography>
+          <TextField size="small" type="date" label="From" value={from} onChange={(e) => setFrom(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+          <TextField size="small" type="date" label="To" error={Boolean(from && to && from > to)} helperText={from && to && from > to ? '"To" must be on or after "From"' : undefined} value={to} onChange={(e) => setTo(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+        </Paper>
+      )}
       {role !== 'super_admin' && (
         <Paper sx={{ p: 2, mb: 2.5, display: 'flex', gap: 2, flexWrap: 'wrap' }}>
           <TextField select size="small" label="Report" value={type} onChange={(e) => setType(e.target.value)} sx={{ minWidth: 200 }}><MenuItem value="students">Student performance</MenuItem><MenuItem value="assessments">Assessment results</MenuItem><MenuItem value="attendance">Attendance by batch</MenuItem>{role !== 'faculty' && <MenuItem value="faculty">Faculty activity</MenuItem>}</TextField>
           <TextField size="small" type="date" label="From" value={from} onChange={(e) => setFrom(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-          <TextField size="small" type="date" label="To" value={to} onChange={(e) => setTo(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+          <TextField size="small" type="date" label="To" error={Boolean(from && to && from > to)} helperText={from && to && from > to ? '"To" must be on or after "From"' : undefined} value={to} onChange={(e) => setTo(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
           {role !== 'hod' && <TextField select size="small" label="Department" value={dept} onChange={(e) => setDept(e.target.value)} sx={{ minWidth: 160 }}><MenuItem value="">All</MenuItem>{rows('departments').map((d) => <MenuItem key={d.code} value={d.code}>{d.code}</MenuItem>)}</TextField>}
           <TextField select size="small" label="Batch" value={batch} onChange={(e) => setBatch(e.target.value)} sx={{ minWidth: 160 }}><MenuItem value="">All</MenuItem>{rows('batches').map((b) => <MenuItem key={b.id} value={b.id}>{b.name}</MenuItem>)}</TextField>
         </Paper>
       )}
-      <Section title={report.chartLabel} sx={{ mb: 2.5 }}><Box height={260}><ResponsiveContainer><BarChart data={report.chart}><CartesianGrid strokeDasharray="3 3" stroke="#E5EAF2" /><XAxis dataKey="x" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Bar dataKey="v" name={report.chartLabel} fill="#6C47FF" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></Box></Section>
+      <Section title={report.chartLabel} sx={{ mb: 2.5 }}><Box height={260}><ResponsiveContainer><BarChart data={report.chart}><CartesianGrid strokeDasharray="3 3" stroke="#E5EAF2" /><XAxis dataKey="x" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Bar dataKey="v" name={report.chartLabel} fill="#4F46E5" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer></Box></Section>
       <DataTable rows={report.rows} columns={report.columns} exportName={`report_${type}`} />
     </Box>
   );

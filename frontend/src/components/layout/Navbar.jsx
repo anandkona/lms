@@ -18,9 +18,9 @@ export default function Navbar({ onMenuClick }) {
       position="fixed"
       elevation={0}
       sx={{
-        bgcolor: '#fff',
+        bgcolor: 'background.paper',
         borderBottom: '1px solid #e5e7eb',
-        color: '#111827',
+        color: 'text.primary',
         width: { md: `calc(100% - ${SIDEBAR_WIDTH}px)` },
         ml: { md: `${SIDEBAR_WIDTH}px` },
       }}

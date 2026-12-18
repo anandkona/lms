@@ -51,7 +51,7 @@ export default function StaffProfile() {
         <Box flexGrow={1} minWidth={220}>
           <Typography variant="h5" lineHeight={1.2}>{u.full_name}</Typography>
           <Box display="flex" alignItems="center" gap={0.75} mt={0.5} color="text.secondary"><BadgeOutlinedIcon sx={{ fontSize: 18 }} />
-            <Typography variant="body2">Employee ID <b style={{ fontWeight: 600, color: '#1F2337' }}>{u.employee_id || '—'}</b> · {ROLE_LABELS[u.user_type]}</Typography></Box>
+            <Typography variant="body2">Employee ID <b style={{ fontWeight: 600, color: 'text.primary' }}>{u.employee_id || '—'}</b> · {ROLE_LABELS[u.user_type]}</Typography></Box>
           <Typography variant="body2" color="text.secondary" mt={0.25}>{[u.designation, u.department, u.employment_type, years != null && `${years} yrs here`].filter(Boolean).join(' · ')}</Typography>
           <Box display="flex" gap={0.75} mt={1} flexWrap="wrap">
             {u.qualification && <Chip size="small" label={u.qualification} color="primary" variant="outlined" />}

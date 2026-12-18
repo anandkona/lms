@@ -6,12 +6,12 @@ import EventIcon from '@mui/icons-material/Event';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import GroupsIcon from '@mui/icons-material/Groups';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import DashboardIcon from '@mui/icons-material/Dashboard';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { courseColor, CourseBanner, Empty, PageHeader, Ring, Section, StatGrid, StatusChip } from '../../ui/kit';
+import { courseColor, CourseBanner, Empty, PageHeader, Ring, Section, StatGrid, StatusChip, ShowMore, greet } from '../../ui/kit';
 import useStore from '../../ui/useStore';
 import { find, rows, today } from '../../demo/db';
-import { assessmentsForStudent, courseProgress, coursesForStudent, gradeFor, myAttempts, myNotifications, readinessOf, resultsForStudent, studentAttendance } from '../../demo/lms';
+import { notify } from '../../ui/feedback';
+import { assessmentsForStudent, collegeFeatures, courseProgress, coursesForStudent, gradeFor, myAttempts, myNotifications, readinessOf, resultsForStudent, studentAttendance } from '../../demo/lms';
 import { useAuth } from '../../auth/AuthContext';
 import { time12, timeRange } from '../../ui/time';
 
@@ -35,12 +35,14 @@ export default function StudentDashboard() {
   const sessions = rows('sessions').filter((s) => s.batch_id === user.batch_id && s.date === today()).sort((a, b) => a.start.localeCompare(b.start));
   const pending = rows('assignments').filter((a) => a.status === 'published' && a.batch_ids.includes(user.batch_id) && !rows('submissions').some((s) => s.assignment_id === a.id && s.student_id === user.id));
   const rd = readinessOf(rows('readiness').find((r) => r.student_id === user.id));
-  const hour = now.getHours();
 
+  /* the Courses pages exist only while the Super Admin has the LMS feature switched on for this college */
+  const lmsOn = collegeFeatures(find('colleges', user.college_id)).lms !== false;
+  const openCourse = (to) => (lmsOn ? navigate(to) : notify('Courses are switched off for your college', 'info', 'Ask your College Admin to switch on the LMS feature, then this opens your course.'));
   return (
     <Box>
-      <PageHeader icon={<DashboardIcon />} title={`${hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}, ${user.full_name.split(' ').pop()} 👋`} subtitle="Keep learning, achieve more!" quote="Education is the key to unlock your potential." art="books" />
-      <StatGrid items={[
+      <PageHeader greeting title={`${greet(now)}, ${user.full_name.split(' ').pop()}!`} />
+      <StatGrid fancy items={[
         { label: 'Enrolled courses', value: courses.length, sub: `${courses.filter((c) => c.p === 100).length} completed`, icon: <MenuBookIcon /> },
         { label: 'Upcoming exams', value: exams.length, sub: `${pending.length} assignment(s) pending`, icon: <EventIcon /> },
         { label: 'Average score', value: avg == null ? '—' : `${avg}%`, sub: avg == null ? 'no released results yet' : `grade ${gradeFor(avg)}`, icon: <EmojiEventsIcon /> },
@@ -48,13 +50,13 @@ export default function StudentDashboard() {
       ]} />
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, lg: 7 }}>
-          <Section title="Continue learning" action={<Button size="small" onClick={() => navigate('/courses')}>View all →</Button>}>
+          <Section title="Continue learning" action={<Button size="small" onClick={() => openCourse('/courses')}>View all →</Button>}>
             {courses.length ? <Grid container spacing={2}>{courses.filter((c) => c.p < 100).slice(0, 3).map((c) => (
               <Grid key={c.id} size={{ xs: 12, sm: 4 }}>
-                <Paper variant="outlined" className="lift-card" sx={{ overflow: 'hidden', transition: 'transform .25s, box-shadow .25s', '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 14px 30px rgba(31,35,55,.12)' } }}><CourseBanner course={c} height={84} />
+                <Paper variant="outlined" className="lift-card" sx={{ overflow: 'hidden', transition: 'transform .25s, box-shadow .25s', '&:hover': { transform: 'translateY(-4px)', boxShadow: '0 14px 30px rgba(30,27,75,.12)' } }}><CourseBanner course={c} height={84} />
                   <Box p={1.5}><Typography variant="body2" fontWeight={600} noWrap>{c.title}</Typography><Typography variant="caption" color="text.secondary">Progress: {c.p}%</Typography>
                     <LinearProgress variant="determinate" value={c.p} sx={{ my: 1, height: 6, borderRadius: 3, bgcolor: `${courseColor(c)}26`, '& .MuiLinearProgress-bar': { bgcolor: courseColor(c) } }} />
-                    <Button fullWidth size="small" variant="contained" startIcon={<PlayArrowIcon />} onClick={() => navigate(`/courses/${c.id}`)} sx={{ bgcolor: courseColor(c), '&:hover': { bgcolor: courseColor(c), filter: 'brightness(.92)', boxShadow: `0 8px 18px ${courseColor(c)}55` } }}>Continue</Button></Box></Paper>
+                    <Button fullWidth size="small" variant="contained" startIcon={<PlayArrowIcon />} onClick={() => openCourse(`/courses/${c.id}`)} sx={{ color: '#fff', bgcolor: `color-mix(in srgb, ${courseColor(c)} 70%, #000)`, '&:hover': { bgcolor: `color-mix(in srgb, ${courseColor(c)} 60%, #000)`, filter: 'brightness(.92)', boxShadow: `0 8px 18px ${courseColor(c)}55` } }}>Continue</Button></Box></Paper>
               </Grid>))}</Grid> : <Empty text="No courses assigned to your batch yet." />}
           </Section>
         </Grid>
@@ -71,7 +73,7 @@ export default function StudentDashboard() {
         <Grid size={{ xs: 12, lg: 5 }}>
           <Section title="Performance overview">
             {trend.length ? <Box height={230}><ResponsiveContainer><LineChart data={trend}><CartesianGrid strokeDasharray="3 3" stroke="#E5EAF2" /><XAxis dataKey="name" tick={{ fontSize: 11 }} /><YAxis domain={[0, 100]} tick={{ fontSize: 11 }} /><Tooltip /><Legend />
-              <Line type="monotone" dataKey="you" name="Your score" stroke="#6C47FF" strokeWidth={3} /><Line type="monotone" dataKey="cls" name="Class average" stroke="#94A3B8" strokeDasharray="5 5" /></LineChart></ResponsiveContainer></Box>
+              <Line type="monotone" dataKey="you" name="Your score" stroke="#4F46E5" strokeWidth={3} /><Line type="monotone" dataKey="cls" name="Class average" stroke="#94A3B8" strokeDasharray="5 5" /></LineChart></ResponsiveContainer></Box>
               : <Empty text="Scores appear after your results are released." art="chart" />}
           </Section>
         </Grid>
@@ -83,6 +85,7 @@ export default function StudentDashboard() {
             {sessions.length ? sessions.map((s) => <Box key={s.id} py={0.8}><Typography variant="caption" color="text.secondary">{timeRange(s.start, s.end)}</Typography><Typography variant="body2" fontWeight={500}>{s.title} · {s.room}</Typography></Box>) : <Typography variant="body2" color="text.secondary">No classes today.</Typography>}
           </Section>
         </Grid>
+        <ShowMore>
         <Grid size={{ xs: 12, lg: 6 }}>
           <Section title="Notifications" action={<Button size="small" onClick={() => navigate('/notifications')}>View all →</Button>}>
             {myNotifications().slice(0, 4).map((n) => <Box key={n.id} display="flex" justifyContent="space-between" gap={2} py={0.8} borderBottom="1px solid" borderColor="divider"><Typography variant="body2">{n.title}</Typography><Typography variant="caption" color="text.secondary" noWrap>{n.created_at.slice(5)}</Typography></Box>)}
@@ -96,6 +99,7 @@ export default function StudentDashboard() {
               </Box>)) : <Empty text="No released results yet." art="trophy" />}
           </Section>
         </Grid>
+        </ShowMore>
       </Grid>
     </Box>
   );

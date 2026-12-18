@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-$url = getenv('DATABASE_URL') ?: '';
+$url = trim((string)(getenv('DATABASE_URL') ?: ''), " \t\n\r\"'"); // tolerate quotes / spaces pasted into the host's settings
 if ($url !== '') {
     $parts = parse_url($url);
     parse_str($parts['query'] ?? '', $query);

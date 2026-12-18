@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Box, Button, Dialog, DialogContent, DialogTitle, IconButton, Tooltip, Typography } from '@mui/material';
 import ApartmentIcon from '@mui/icons-material/Apartment';
 import AddIcon from '@mui/icons-material/Add';
@@ -11,8 +11,9 @@ import { Meter, PageHeader, StatGrid, StatusChip } from '../../ui/kit';
 import DataTable from '../../ui/DataTable';
 import useStore from '../../ui/useStore';
 import { confirm, run } from '../../ui/feedback';
-import { db } from '../../demo/db';
-import { FEATURES, FEATURE_LABEL, collegeFeatures, collegeUsage, onboardingChecklist, setCollegeStatus, subscriptionState, updateCollege } from '../../demo/lms';
+import { LIVE, db } from '../../demo/db';
+import api from '../../services/api';
+import { FEATURES, FEATURE_LABEL, accessText, fmtDate, collegeFeatures, collegeUsage, onboardingChecklist, setCollegeStatus, subscriptionState, updateCollege } from '../../demo/lms';
 import { FormControlLabel, Switch } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
@@ -24,8 +25,11 @@ export default function Colleges() {
   useStore();
   const navigate = useNavigate();
   const [view, setView] = useState(null);
-  const plans = Object.fromEntries(db().plans.map((p) => [p.id, p.name]));
-  const list = db().colleges.map((c) => ({ ...c, usage: collegeUsage(c), state: subscriptionState(c), plan: plans[c.plan_id] }));
+  /* the dashboard cards open this list already filtered (?state=active) or sorted by head count (?show=students | faculty) */
+  const [params] = useSearchParams();
+  const state = params.get('state'), show = params.get('show');
+  const list = db().colleges.map((c) => ({ ...c, usage: collegeUsage(c), state: subscriptionState(c) }));
+  const meter = (used, max) => <Meter value={used} max={max} label={`${used.toLocaleString('en-IN')}/${Number(max || 0).toLocaleString('en-IN')}`} />;
 
   const changeStatus = async (c, status) => {
     const verb = { suspended: 'Suspend', active: 'Reactivate', archived: 'Archive' }[status];
@@ -41,18 +45,19 @@ export default function Colleges() {
         { label: 'Total colleges', value: list.length, icon: <ApartmentIcon /> },
         { label: 'Total students', value: list.reduce((a, c) => a + c.usage.students, 0).toLocaleString('en-IN'), icon: <GroupsIcon /> },
         { label: 'Total faculty', value: list.reduce((a, c) => a + c.usage.faculty, 0).toLocaleString('en-IN'), icon: <SchoolIcon /> },
-        { label: 'Needs attention', value: list.filter((c) => ['grace', 'expired', 'suspended', 'expiring'].includes(c.state)).length, sub: 'expiring, grace, expired or suspended', icon: <WorkspacePremiumIcon /> },
+        { label: 'Needs attention', value: list.filter((c) => ['grace', 'expired', 'suspended', 'expiring'].includes(c.state)).length, sub: 'ending soon, on hold or suspended', icon: <WorkspacePremiumIcon /> },
       ]} />
-      <DataTable title="Colleges list" exportName="colleges" rows={list}
-        filters={[{ key: 'state', label: 'Status', options: ['active', 'expiring', 'grace', 'expired', 'suspended', 'archived'] }, { key: 'plan', label: 'Plan', options: db().plans.map((p) => p.name) }]}
+      <DataTable key={params.toString()} title="Colleges list" exportName="colleges" rows={list}
+        initialFilters={state === 'active' ? { live: 'yes' } : state ? { state } : {}} initialSort={show === 'students' || show === 'faculty' ? { key: show, dir: 'desc' } : undefined}
+        filters={[{ key: 'state', label: 'Status', options: [{ value: 'active', label: 'Active' }, { value: 'expiring', label: 'Ending soon' }, { value: 'grace', label: 'Grace' }, { value: 'expired', label: 'On hold' }, { value: 'suspended', label: 'Suspended' }, { value: 'archived', label: 'Archived' }] },
+          { key: 'live', label: 'Access', options: [{ value: 'yes', label: 'Running' }, { value: 'no', label: 'Stopped' }], value: (c) => (['active', 'expiring', 'grace'].includes(c.state) ? 'yes' : 'no') }]}
         columns={[
           { key: 'name', label: 'College name', render: (c) => <Typography variant="body2" fontWeight={600}>{c.name}</Typography> },
           { key: 'code', label: 'Code', nowrap: true },
           { key: 'location', label: 'Location' },
-          { key: 'students', label: 'Students', value: (c) => c.usage.students, render: (c) => <Meter value={c.usage.students} max={c.max_students} label={`${c.usage.students.toLocaleString('en-IN')}/${c.max_students.toLocaleString('en-IN')}`} /> },
-          { key: 'faculty', label: 'Faculty', value: (c) => c.usage.faculty },
-          { key: 'plan', label: 'Plan' },
-          { key: 'ends_at', label: 'Subscription ends' },
+          { key: 'students', label: 'Students', value: (c) => c.usage.students, render: (c) => meter(c.usage.students, c.max_students) },
+          { key: 'faculty', label: 'Faculty', value: (c) => c.usage.faculty, render: (c) => meter(c.usage.faculty, c.max_faculty) },
+          { key: 'ends_at', label: 'Valid until', render: (c) => fmtDate(c.ends_at) },
           { key: 'state', label: 'Status', render: (c) => <StatusChip status={c.state} /> },
         ]}
         actions={(c) => (
@@ -68,10 +73,15 @@ export default function Colleges() {
         {view && (<>
           <DialogTitle sx={{ fontWeight: 600 }}>{view.name}</DialogTitle>
           <DialogContent dividers>
-            {[['Code', view.code], ['Portal link', <a key="l" href={`/c/${view.code}`} target="_blank" rel="noreferrer">{`${window.location.origin}/c/${view.code}`}</a>], ['Location', view.location], ['Email', view.email], ['Phone', view.phone], ['Plan', view.plan], ['Subscription', `${view.starts_at} → ${view.ends_at}`], ['Grace until', view.grace_until || '—'], ['Status', <StatusChip status={view.state} />]].map(([k, v]) => (
+            {[['Code', view.code], ['Portal link', <a key="l" href={`/c/${view.code}`} target="_blank" rel="noreferrer">{`${window.location.origin}/c/${view.code}`}</a>], ['Location', view.location], ['Email', view.email], ['Phone', view.phone], ['Access period', accessText(view.starts_at, view.ends_at)], ['Status', <StatusChip status={view.state} />]].map(([k, v]) => (
               <Box key={k} display="flex" justifyContent="space-between" py={0.8} borderBottom="1px solid" borderColor="divider"><Typography variant="body2" color="text.secondary">{k}</Typography><Typography variant="body2" fontWeight={500}>{v}</Typography></Box>
             ))}
-            <Typography variant="subtitle2" mt={2} mb={1}>Licence usage</Typography>
+            {LIVE && <Button size="small" variant="outlined" sx={{ mt: 1.5 }} onClick={async () => {
+              if (!await confirm({ title: 'Send sign-in invitation?', text: `The College Admin of ${view.name} gets a link and a code to choose a password.`, ok: 'Send' })) return;
+              await run(async () => { try { return (await api.post(`/colleges/${view.id}/invite-admin`)).data; } catch (e) { throw new Error(e?.response?.data?.error || 'Could not send'); } },
+                (d) => (d.delivery === 'accepted' ? `Brevo accepted the e-mail for ${d.to}` : 'The email could not be sent right now'));
+            }}>Email invitation to College Admin</Button>}
+            <Typography variant="subtitle2" mt={2} mb={1}>Seats in use</Typography>
             {[['Students', view.usage.students, view.max_students], ['Faculty', view.usage.faculty, view.max_faculty], ['Admins', view.usage.admins, view.max_admins]].map(([k, u, m]) => (
               <Box key={k} mb={1}><Typography variant="caption">{k}</Typography><Meter value={u} max={m} label={`${u}/${m}`} /></Box>
             ))}

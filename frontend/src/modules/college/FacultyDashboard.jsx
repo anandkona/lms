@@ -8,8 +8,7 @@ import AssignmentIcon from '@mui/icons-material/Assignment';
 import AddIcon from '@mui/icons-material/Add';
 import UploadIcon from '@mui/icons-material/Upload';
 import EventAvailableIcon from '@mui/icons-material/EventAvailable';
-import DashboardIcon from '@mui/icons-material/Dashboard';
-import { CourseBanner, PageHeader, Section, StatGrid } from '../../ui/kit';
+import { CourseBanner, PageHeader, Section, StatGrid, greet } from '../../ui/kit';
 import useStore from '../../ui/useStore';
 import { rows, today } from '../../demo/db';
 import { allLessons, coursesForFaculty } from '../../demo/lms';
@@ -28,8 +27,12 @@ export default function FacultyDashboard() {
   const toGrade = rows('submissions').filter((s) => s.status === 'submitted' && rows('assignments').some((a) => a.id === s.assignment_id && courses.some((c) => c.id === a.course_id))).length;
   return (
     <Box>
-      <PageHeader icon={<DashboardIcon />} title={`Welcome, ${user.full_name}`} subtitle="Teach. Assess. Inspire." quote="Teach. Inspire. Repeat." art="laptop" />
-      <StatGrid items={[
+      <PageHeader greeting title={`${greet()}, ${user.full_name.replace(/^(Dr|Mr|Ms|Mrs|Prof)\.?\s+/, '').split(' ')[0]}!`}
+        actions={<>
+          <Button variant="outlined" startIcon={<EventAvailableIcon />} onClick={() => navigate('/faculty/attendance')}>Mark attendance</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/faculty/assessments/new')} sx={{ boxShadow: '0 8px 18px rgba(79,70,229,.3)' }}>Create test</Button>
+        </>} />
+      <StatGrid fancy items={[
         { label: 'My courses', value: courses.length, icon: <MenuBookIcon /> }, { label: "Today's sessions", value: mine.filter((s) => s.date === today()).length, icon: <EventIcon /> },
         { label: 'Pending evaluation', value: pendingEval, icon: <FactCheckIcon /> }, { label: 'Assignments to grade', value: toGrade, icon: <AssignmentIcon /> },
       ]} />
@@ -57,7 +60,7 @@ export default function FacultyDashboard() {
             <Section title="Quick actions">
               <Box display="grid" gridTemplateColumns="1fr 1fr" gap={1.5}>
                 {[['Create test', <AddIcon />, '/faculty/assessments/new'], ['Add material', <UploadIcon />, '/faculty/courses'], ['Mark attendance', <EventAvailableIcon />, '/faculty/attendance'], ['Evaluate', <FactCheckIcon />, '/faculty/evaluation']].map(([l, ic, to]) => (
-                  <Paper key={l} onClick={() => navigate(to)} sx={{ p: 2, textAlign: 'center', cursor: 'pointer', bgcolor: '#F3F0FF', border: 'none', '&:hover': { bgcolor: '#EDE7FF' }, '& svg': { color: '#6C47FF', fontSize: 28 } }}>{ic}<Typography variant="body2" fontWeight={600} mt={0.5}>{l}</Typography></Paper>
+                  <Paper key={l} onClick={() => navigate(to)} sx={{ p: 2, textAlign: 'center', cursor: 'pointer', bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(79,70,229,.14)' : 'rgba(99,102,241,.12)'), border: 'none', '&:hover': { bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(79,70,229,.22)' : 'rgba(99,102,241,.2)') }, '& svg': { color: '#4F46E5', fontSize: 28 } }}>{ic}<Typography variant="body2" fontWeight={600} mt={0.5}>{l}</Typography></Paper>
                 ))}
               </Box>
             </Section>

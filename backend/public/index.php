@@ -30,6 +30,7 @@ spl_autoload_register(static function (string $class): void {
 });
 
 set_exception_handler(static function (Throwable $e): never {
+    error_log('API error: ' . get_class($e) . ': ' . $e->getMessage() . ' at ' . $e->getFile() . ':' . $e->getLine()); // shows in the host's logs, never to the browser
     $cfg = require dirname(__DIR__) . '/config/app.php';
     $msg = $cfg['debug'] ? $e->getMessage() : 'Internal server error';
     Response::error($msg, 500);

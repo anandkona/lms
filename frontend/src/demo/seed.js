@@ -57,25 +57,25 @@ let lid = 1;
 const L = (title, type = 'video', minutes = 15) => lesson(lid++, title, type, minutes);
 
 const courses = [
-  { id: 1, code: 'CS-JAVA', title: 'Java Programming', track: 'Programming', image: '/images/java-programming.jpg', color: '#1E40AF', faculty_id: 20, department: 'CSE', status: 'published', version: 3, prerequisites: [],
+  { id: 1, code: 'CS-JAVA', title: 'Java Programming', track: 'Programming', image: '/images/java-programming.jpg', color: '#3730A3', faculty_id: 20, department: 'CSE', status: 'published', version: 3, prerequisites: [],
     subjects: [{ name: 'Core Java', modules: [
       { name: 'Basics', chapters: [{ name: 'Getting started', lessons: [L('Installing the JDK', 'pdf', 10), L('Your first program', 'video', 18)] }, { name: 'Data types', lessons: [L('Primitive types', 'video', 20), L('Practice sheet', 'sheet', 15)] }] },
       { name: 'OOP', chapters: [{ name: 'Classes & objects', lessons: [L('Classes', 'video', 22), L('Slides: OOP', 'ppt', 12)] }, { name: 'Inheritance', lessons: [L('Inheritance & polymorphism', 'video', 25), L('Live doubt session', 'live', 60)] }] }] }] },
-  { id: 2, code: 'CS-DBMS', title: 'Database Systems', track: 'Core CS', image: '/images/database-systems.jpg', color: '#7357E8', faculty_id: 21, department: 'CSE', status: 'published', version: 2, prerequisites: [],
+  { id: 2, code: 'CS-DBMS', title: 'Database Systems', track: 'Core CS', image: '/images/database-systems.jpg', color: '#818CF8', faculty_id: 21, department: 'CSE', status: 'published', version: 2, prerequisites: [],
     subjects: [{ name: 'DBMS', modules: [
       { name: 'Relational model', chapters: [{ name: 'ER modelling', lessons: [L('ER diagrams', 'video', 20), L('ER notes', 'pdf', 15)] }, { name: 'Normalization', lessons: [L('1NF to BCNF', 'video', 28), L('Worksheet', 'docx', 20)] }] },
       { name: 'SQL', chapters: [{ name: 'Queries', lessons: [L('SELECT & JOIN', 'video', 30), L('SQL practice', 'sheet', 25)] }] }] }] },
-  { id: 3, code: 'CS-PY', title: 'Python for Data Science', track: 'Programming', image: '/images/python-data-science.jpg', color: '#1E1538', faculty_id: 24, department: 'IT', status: 'published', version: 2, prerequisites: [],
+  { id: 3, code: 'CS-PY', title: 'Python for Data Science', track: 'Programming', image: '/images/python-data-science.jpg', color: '#1E1B4B', faculty_id: 24, department: 'IT', status: 'published', version: 2, prerequisites: [],
     subjects: [{ name: 'Python', modules: [
       { name: 'Foundations', chapters: [{ name: 'Syntax', lessons: [L('Variables & control flow', 'video', 18), L('Functions', 'video', 20)] }] },
       { name: 'Data analysis', chapters: [{ name: 'Pandas', lessons: [L('DataFrames', 'video', 26), L('Notebook', 'pdf', 15), L('Dataset', 'sheet', 5)] }] }] }] },
-  { id: 4, code: 'CRT-APT', title: 'Aptitude & Reasoning', track: 'Aptitude', image: '', color: '#6C47FF', faculty_id: 22, department: 'CRT', status: 'published', version: 4, prerequisites: [],
+  { id: 4, code: 'CRT-APT', title: 'Aptitude & Reasoning', track: 'Aptitude', image: '', color: '#4F46E5', faculty_id: 22, department: 'CRT', status: 'published', version: 4, prerequisites: [],
     subjects: [{ name: 'Quantitative aptitude', modules: [
       { name: 'Arithmetic', chapters: [{ name: 'Percentages', lessons: [L('Percentages', 'video', 20), L('Shortcuts', 'pdf', 10)] }, { name: 'Time & work', lessons: [L('Time and work', 'video', 22)] }] },
       { name: 'Reasoning', chapters: [{ name: 'Series', lessons: [L('Number series', 'video', 15)] }, { name: 'Puzzles', lessons: [L('Seating arrangement', 'video', 24)] }] }] }] },
   { id: 5, code: 'CRT-VERB', title: 'Verbal Ability', track: 'Verbal', image: '', color: '#22B573', faculty_id: 23, department: 'CRT', status: 'published', version: 1, prerequisites: [],
     subjects: [{ name: 'English', modules: [{ name: 'Grammar', chapters: [{ name: 'Sentence correction', lessons: [L('Common errors', 'video', 18), L('Practice set', 'pdf', 15)] }] }] }] },
-  { id: 6, code: 'CS-DSA', title: 'Data Structures', track: 'Programming', image: '', color: '#F5A623', faculty_id: 20, department: 'CSE', status: 'published', version: 2, prerequisites: [1],
+  { id: 6, code: 'CS-DSA', title: 'Data Structures', track: 'Programming', image: '', color: '#F43F5E', faculty_id: 20, department: 'CSE', status: 'published', version: 2, prerequisites: [1],
     subjects: [{ name: 'DSA', modules: [{ name: 'Linear', chapters: [{ name: 'Arrays & lists', lessons: [L('Arrays', 'video', 20), L('Linked lists', 'video', 25)] }] }, { name: 'Non-linear', chapters: [{ name: 'Trees', lessons: [L('Binary trees', 'video', 30)] }] }] }] },
   { id: 7, code: 'CS-NET', title: 'Computer Networks', track: 'Core CS', image: '', color: '#0EA5E9', faculty_id: 25, department: 'ECE', status: 'draft', version: 1, prerequisites: [],
     subjects: [{ name: 'Networks', modules: [{ name: 'OSI model', chapters: [{ name: 'Layers', lessons: [L('The 7 layers', 'video', 20)] }] }] }] },
@@ -280,9 +280,9 @@ export function buildSeed() {
       { id: 3, college_id: 1, channel: 'whatsapp', provider: 'WhatsApp Cloud API', endpoint: 'https://graph.facebook.com/v19.0/', status: 'inactive' },
     ],
     certificate_templates: [
-      { id: 1, college_id: 1, name: 'Course Completion', accent: '#0B2A6B', border: '#E7C873', signatory_1: 'Academic Head', signatory_2: 'Director, Agnes IT Solutions', status: 'active' },
-      { id: 2, college_id: 1, name: 'CRT Training Program', accent: '#1E40AF', border: '#C9A227', signatory_1: 'Training & Placement Officer', signatory_2: 'Director, Agnes IT Solutions', status: 'active' },
-      { id: 3, college_id: 1, name: 'Participation', accent: '#7357E8', border: '#B9A6F2', signatory_1: 'Event Coordinator', signatory_2: 'Principal', status: 'active' },
+      { id: 1, college_id: 1, name: 'Course Completion', accent: '#1E1B4B', border: '#E7C873', signatory_1: 'Academic Head', signatory_2: 'Director, Agnes IT Solutions', status: 'active' },
+      { id: 2, college_id: 1, name: 'CRT Training Program', accent: '#3730A3', border: '#C9A227', signatory_1: 'Training & Placement Officer', signatory_2: 'Director, Agnes IT Solutions', status: 'active' },
+      { id: 3, college_id: 1, name: 'Participation', accent: '#818CF8', border: '#B9A6F2', signatory_1: 'Event Coordinator', signatory_2: 'Principal', status: 'active' },
     ],
     certificates: [
       { id: 1, college_id: 1, number: 'LMS-2026-000124', student_id: 100, template_id: 2, title: 'Aptitude Training Program', category: 'crt', issued_at: date(-5), issued_by: 'Mr. Ravi Teja', status: 'valid' },

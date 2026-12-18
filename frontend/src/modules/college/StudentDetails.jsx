@@ -12,13 +12,13 @@ export function fieldValue(fd, u, batches = []) {
   if (fd.name === 'eligible') return v === 'yes' ? 'Yes' : 'No';
   if (fd.type === 'date') return new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   if (Array.isArray(v)) return <Box display="flex" gap={0.5} flexWrap="wrap">{v.map((x) => <Chip key={x} size="small" label={x} variant="outlined" />)}</Box>;
-  if (fd.url) return <a href={v} target="_blank" rel="noopener noreferrer" style={{ color: '#6C47FF', wordBreak: 'break-all' }}>{v.replace(/^https?:\/\//, '')}</a>;
+  if (fd.url) return <a href={v} target="_blank" rel="noopener noreferrer" style={{ color: '#4F46E5', wordBreak: 'break-all' }}>{v.replace(/^https?:\/\//, '')}</a>;
   return String(v);
 }
 
 export function DetailGrid({ fields, u, batches }) {
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, columnGap: 3, rowGap: 1.5 }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: '1fr 1fr' }, columnGap: 3, rowGap: 1.5 }}>
       {fields.map((fd) => {
         const val = fieldValue(fd, u, batches);
         return (

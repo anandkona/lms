@@ -14,13 +14,13 @@ import { attemptBreakdown, releaseResults, studentsForAssessment, userName } fro
 import { run } from '../../ui/feedback';
 
 const STATUS = {
-  correct: { label: 'Right', color: '#16A34A', bg: '#ECFDF5', icon: <CheckCircleIcon sx={{ fontSize: 16 }} /> },
-  wrong: { label: 'Wrong', color: '#DC2626', bg: '#FEF2F2', icon: <CancelIcon sx={{ fontSize: 16 }} /> },
-  skipped: { label: 'Not answered', color: '#64748B', bg: '#F1F5F9', icon: <RemoveCircleOutlineIcon sx={{ fontSize: 16 }} /> },
-  graded: { label: 'Written · graded', color: '#6C47FF', bg: '#F3F0FF', icon: <EditNoteIcon sx={{ fontSize: 16 }} /> },
-  pending: { label: 'Written · to grade', color: '#D97706', bg: '#FFFBEB', icon: <EditNoteIcon sx={{ fontSize: 16 }} /> },
-  notrecorded: { label: 'Answer not recorded', color: '#64748B', bg: '#F1F5F9', icon: <HelpOutlineIcon sx={{ fontSize: 16 }} /> },
-  unknown: { label: 'Key not available', color: '#64748B', bg: '#F1F5F9', icon: <HelpOutlineIcon sx={{ fontSize: 16 }} /> },
+  correct: { label: 'Right', color: '#16A34A', bg: 'rgba(16,185,129,.12)', icon: <CheckCircleIcon sx={{ fontSize: 16 }} /> },
+  wrong: { label: 'Wrong', color: '#DC2626', bg: 'rgba(239,68,68,.12)', icon: <CancelIcon sx={{ fontSize: 16 }} /> },
+  skipped: { label: 'Not answered', color: '#64748B', bg: 'rgba(100,116,139,.14)', icon: <RemoveCircleOutlineIcon sx={{ fontSize: 16 }} /> },
+  graded: { label: 'Written · graded', color: '#4F46E5', bg: 'rgba(99,102,241,.12)', icon: <EditNoteIcon sx={{ fontSize: 16 }} /> },
+  pending: { label: 'Written · to grade', color: '#E11D48', bg: 'rgba(245,158,11,.1)', icon: <EditNoteIcon sx={{ fontSize: 16 }} /> },
+  notrecorded: { label: 'Answer not recorded', color: '#64748B', bg: 'rgba(100,116,139,.14)', icon: <HelpOutlineIcon sx={{ fontSize: 16 }} /> },
+  unknown: { label: 'Key not available', color: '#64748B', bg: 'rgba(100,116,139,.14)', icon: <HelpOutlineIcon sx={{ fontSize: 16 }} /> },
 };
 const dash = (n) => (n == null ? '—' : n);
 const fmt = (n) => (n == null ? '—' : Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, ''));
@@ -126,7 +126,7 @@ export function ReleasePreview({ assessment, onClose, canRelease }) {
       <DialogContent dividers>
         <Grid container spacing={1.5} mb={2}>
           <Grid size={{ xs: 6, md: 2 }}><Stat label="Took the exam" value={list.length} sub={`${absent.length} did not attempt`} /></Grid>
-          <Grid size={{ xs: 6, md: 2 }}><Stat label="Graded" value={`${graded.length} / ${list.length}`} sub={pending ? `${pending} still to grade` : 'all graded'} color={pending ? '#D97706' : '#16A34A'} /></Grid>
+          <Grid size={{ xs: 6, md: 2 }}><Stat label="Graded" value={`${graded.length} / ${list.length}`} sub={pending ? `${pending} still to grade` : 'all graded'} color={pending ? '#E11D48' : '#16A34A'} /></Grid>
           <Grid size={{ xs: 6, md: 2 }}><Stat label="Class average" value={avg != null ? `${avg}%` : '—'} /></Grid>
           <Grid size={{ xs: 6, md: 2 }}><Stat label="Highest · Lowest" value={pcts.length ? `${Math.max(...pcts)}% · ${Math.min(...pcts)}%` : '—'} /></Grid>
           <Grid size={{ xs: 6, md: 2 }}><Stat label="Passed" value={passed} color="#16A34A" sub={`of ${graded.length} graded`} /></Grid>
@@ -146,8 +146,8 @@ export function ReleasePreview({ assessment, onClose, canRelease }) {
             { key: 'score', label: 'Score', value: (t) => (t.b.score != null ? `${fmt(t.b.score)} / ${fmt(t.b.max)}` : `${fmt(t.b.autoScore)} + ?`) },
             { key: 'pct', label: '%', value: (t) => (t.b.pct != null ? `${t.b.pct}%` : '—') },
             { key: 'grade', label: 'Grade', value: (t) => t.b.grade || '—' },
-            { key: 'result', label: 'Result', value: (t) => (t.b.passed == null ? 'pending' : t.b.passed ? 'Pass' : 'Fail'), render: (t) => (t.b.passed == null ? <Chip size="small" label="To grade" sx={{ bgcolor: '#FFFBEB', color: '#D97706' }} /> : <Chip size="small" label={t.b.passed ? 'Pass' : 'Fail'} sx={{ bgcolor: t.b.passed ? '#ECFDF5' : '#FEF2F2', color: t.b.passed ? '#16A34A' : '#DC2626', fontWeight: 600 }} />) },
-            { key: 'flags', label: 'Warnings', value: (t) => [t.b.autoSubmitted && 'auto-submitted', t.b.late && 'late', t.b.tabSwitches && `${t.b.tabSwitches} tab switches`].filter(Boolean).join(', '), render: (t) => { const w = [t.b.autoSubmitted && (t.b.reason === 'tab' ? 'Auto-submitted (tabs)' : 'Auto-submitted'), t.b.late && 'Late', t.b.tabSwitches && `${t.b.tabSwitches} tab switches`].filter(Boolean); return w.length ? <Tooltip title={w.join(' · ')}><Chip size="small" label={w[0]} sx={{ bgcolor: '#FFFBEB', color: '#B45309' }} /></Tooltip> : <Typography variant="caption" color="text.secondary">—</Typography>; } },
+            { key: 'result', label: 'Result', value: (t) => (t.b.passed == null ? 'pending' : t.b.passed ? 'Pass' : 'Fail'), render: (t) => (t.b.passed == null ? <Chip size="small" label="To grade" sx={{ bgcolor: 'rgba(245,158,11,.1)', color: '#E11D48' }} /> : <Chip size="small" label={t.b.passed ? 'Pass' : 'Fail'} sx={{ bgcolor: t.b.passed ? 'rgba(16,185,129,.12)' : '#FEF2F2', color: t.b.passed ? '#16A34A' : '#DC2626', fontWeight: 600 }} />) },
+            { key: 'flags', label: 'Warnings', value: (t) => [t.b.autoSubmitted && 'auto-submitted', t.b.late && 'late', t.b.tabSwitches && `${t.b.tabSwitches} tab switches`].filter(Boolean).join(', '), render: (t) => { const w = [t.b.autoSubmitted && (t.b.reason === 'tab' ? 'Auto-submitted (tabs)' : 'Auto-submitted'), t.b.late && 'Late', t.b.tabSwitches && `${t.b.tabSwitches} tab switches`].filter(Boolean); return w.length ? <Tooltip title={w.join(' · ')}><Chip size="small" label={w[0]} sx={{ bgcolor: 'rgba(245,158,11,.1)', color: '#B45309' }} /></Tooltip> : <Typography variant="caption" color="text.secondary">—</Typography>; } },
           ]}
           actions={(t) => <Button size="small" onClick={() => setDetail(t)}>View answers</Button>} />
         {absent.length > 0 && (

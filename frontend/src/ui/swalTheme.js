@@ -20,7 +20,7 @@ const CLASSES = {
   timerProgressBar: 'agn-progress',
   icon: 'agn-icon',
 };
-const TONE = { success: '#16A34A', error: '#DC2626', warning: '#D97706', info: '#6C47FF', question: '#7C3AED' };
+const TONE = { success: '#16A34A', error: '#DC2626', warning: '#F59E0B', info: '#4F46E5', question: '#4338CA' };
 const RED = /^#?(dc2626|ef4444|d32f2f|b91c1c|f44336)$/i;
 
 /* Caller options → themed options (red confirm colour = destructive action). */
@@ -49,7 +49,7 @@ if (!Swal.__agnThemed) {
   const Base = origMixin.call(Swal, {
     buttonsStyling: false,
     reverseButtons: true,
-    backdrop: 'rgba(20,12,40, .55)',
+    backdrop: 'rgba(19,17,58, .55)',
     showClass: { popup: 'agn-in', backdrop: 'swal2-backdrop-show' },
     hideClass: { popup: 'agn-out', backdrop: 'swal2-backdrop-hide' },
   });

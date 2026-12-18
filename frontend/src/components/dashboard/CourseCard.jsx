@@ -19,7 +19,7 @@ export default function CourseCard({ course }) {
         transition: 'transform 0.2s ease, box-shadow 0.2s ease',
         '&:hover': {
           transform: 'translateY(-4px)',
-          boxShadow: '0 10px 24px rgba(30,21,56, 0.12)',
+          boxShadow: '0 10px 24px rgba(30,27,75, 0.12)',
         },
       }}
     >
