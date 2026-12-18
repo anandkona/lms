@@ -1335,3 +1335,38 @@ export async function endOtherSessions(currentId) {
   db().login_sessions.filter((s) => s.user_id === me().id && s.id !== currentId && s.active).forEach((s) => { s.active = false; s.ended_at = now(); });
   audit('auth.sessions.revoke', `users#${me().id}`); persist();
 }
+
+export async function renewSubscription(collegeId, { plan_id, months = 12 } = {}) {
+  const c = db().colleges.find((x) => x.id === collegeId);
+  if (!c) throw new Error('College not found');
+  if (plan_id) c.plan_id = Number(plan_id);
+  const base = new Date(c.ends_at && c.ends_at > today() ? `${c.ends_at}T00:00` : Date.now());
+  base.setMonth(base.getMonth() + Number(months || 12));
+  c.ends_at = base.toISOString().slice(0, 10);
+  c.status = 'active';
+  audit('subscription.renew', `colleges#${c.id}`);
+  persist();
+  return c;
+}
+
+export async function extendGrace(collegeId, days = 15) {
+  const c = db().colleges.find((x) => x.id === collegeId);
+  if (!c) throw new Error('College not found');
+  const base = new Date(c.grace_until && c.grace_until > today() ? `${c.grace_until}T00:00` : Date.now());
+  base.setDate(base.getDate() + Number(days || 15));
+  c.grace_until = base.toISOString().slice(0, 10);
+  audit('subscription.grace', `colleges#${c.id}`);
+  persist();
+  return c;
+}
+
+export async function setQuotas(collegeId, { max_students, max_faculty, max_admins } = {}) {
+  const c = db().colleges.find((x) => x.id === collegeId);
+  if (!c) throw new Error('College not found');
+  if (max_students != null) c.max_students = Number(max_students);
+  if (max_faculty != null) c.max_faculty = Number(max_faculty);
+  if (max_admins != null) c.max_admins = Number(max_admins);
+  audit('quotas.update', `colleges#${c.id}`);
+  persist();
+  return c;
+}

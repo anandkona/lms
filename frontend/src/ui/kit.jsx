@@ -156,3 +156,24 @@ export function CourseBanner({ course, height = 120 }) {
     </Box>
   );
 }
+
+export function greet(name = '') {
+  const h = new Date().getHours();
+  const part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  return name ? `${part}, ${name}` : part;
+}
+
+export function ShowMore({ items = [], limit = 5, render }) {
+  const [all, setAll] = React.useState(false);
+  const shown = all ? items : items.slice(0, limit);
+  return (
+    <>
+      {shown.map(render)}
+      {items.length > limit && (
+        <Button size="small" onClick={() => setAll((a) => !a)} sx={{ mt: 1 }}>
+          {all ? 'Show less' : `Show ${items.length - limit} more`}
+        </Button>
+      )}
+    </>
+  );
+}
