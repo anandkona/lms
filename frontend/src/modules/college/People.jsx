@@ -53,9 +53,11 @@ function autoMap(headers, type) {
   return Object.fromEntries(IMPORT_FIELDS[type].map(([k]) => [k, headers.find((h) => [k.replace(/_/g, ' '), ...(SYNONYMS[k] || [])].includes(norm(h))) || '']));
 }
 function applyMap(raw, map) {
-  return raw.map((r) => { const o = {}; Object.entries(map).forEach(([k, h]) => { if (h) o[k] = r[h]; });
+  return raw.map((r) => {
+    const o = {}; Object.entries(map).forEach(([k, h]) => { if (h) o[k] = r[h]; });
     ['batch_id', 'cgpa', 'backlogs', 'experience_years'].forEach((k) => { if (o[k] !== undefined && o[k] !== '') o[k] = Number(o[k]); });
-    return o; });
+    return o;
+  });
 }
 
 export default function People({ type }) {
@@ -159,7 +161,8 @@ export default function People({ type }) {
       <Dialog open={Boolean(view)} onClose={() => setView(null)} fullWidth maxWidth="md">
         <DialogTitle sx={{ fontWeight: 600 }}>{isStudent ? 'Student' : 'Faculty'} details</DialogTitle>
         <DialogContent dividers sx={{ maxHeight: '65vh', overflowY: 'auto', scrollbarWidth: 'thin', '&::-webkit-scrollbar': { width: 7 }, '&::-webkit-scrollbar-thumb': { bgcolor: 'rgba(108,71,255,.35)', borderRadius: 4 }, '&::-webkit-scrollbar-track': { bgcolor: 'action.hover' } }}>{view && <StudentDetails person={rows('users').find((u) => u.id === view.id) || view} batches={batches} depts={depts} />}
-          {view && !isStudent && (() => { const p = rows('users').find((u) => u.id === view.id) || view; const perms = p.permissions || {};
+          {view && !isStudent && (() => {
+            const p = rows('users').find((u) => u.id === view.id) || view; const perms = p.permissions || {};
             return (
               <Box mt={2.5} p={2} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
                 <Typography fontWeight={600} mb={0.5}>Permissions for this trainer</Typography>
@@ -169,7 +172,8 @@ export default function People({ type }) {
                     control={<Switch checked={perms[k] !== false} disabled={!write} onChange={(e) => run(() => updateUser(p.id, { permissions: { ...perms, [k]: e.target.checked } }), 'Permission updated')} />} />
                 ))}
               </Box>
-            ); })()}
+            );
+          })()}
         </DialogContent>
         <DialogActions sx={{ px: 3, justifyContent: 'space-between' }}>
           {write ? <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={() => remove(view)}>Delete</Button> : <span />}
@@ -229,7 +233,6 @@ export default function People({ type }) {
           </DialogActions>
         </>)}
       </Dialog>
-      {write && <Typography variant="caption" color="text.secondary" display="block" mt={1.5}>CSV columns: <code>{CSV_TEMPLATE[isStudent ? 'student' : 'faculty'][0]}</code> · <Button size="small" onClick={() => downloadCsv(`${type}_template.csv`, CSV_TEMPLATE[isStudent ? 'student' : 'faculty'][0].split(','), [CSV_TEMPLATE[isStudent ? 'student' : 'faculty'][1].split(',')])}>Download template</Button></Typography>}
     </Box>
   );
 }

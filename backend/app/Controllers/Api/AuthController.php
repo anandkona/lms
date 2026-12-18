@@ -26,6 +26,9 @@ final class AuthController
         if ($email === '' || $password === '') {
             Response::error('Email and password are required', 422);
         }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            Response::error('Enter a valid email address', 422);
+        }
 
         $guard = new \App\Services\StudentAuthService();
         if ($guard->isLocked($email, 'STAFF')) {

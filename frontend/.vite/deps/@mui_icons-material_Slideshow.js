@@ -1,0 +1,23 @@
+"use client";
+import "./chunk-C6WWHQR7.js";
+import {
+  createSvgIcon
+} from "./chunk-FSSFGFAR.js";
+import "./chunk-UYJPFCCY.js";
+import {
+  require_jsx_runtime
+} from "./chunk-35GVHA7E.js";
+import "./chunk-W4EHDCLL.js";
+import {
+  __toESM
+} from "./chunk-EWTE5DHJ.js";
+
+// node_modules/@mui/icons-material/esm/Slideshow.js
+var import_jsx_runtime = __toESM(require_jsx_runtime());
+var Slideshow_default = createSvgIcon((0, import_jsx_runtime.jsx)("path", {
+  d: "M10 8v8l5-4zm9-5H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2m0 16H5V5h14z"
+}), "Slideshow");
+export {
+  Slideshow_default as default
+};
+//# sourceMappingURL=@mui_icons-material_Slideshow.js.map

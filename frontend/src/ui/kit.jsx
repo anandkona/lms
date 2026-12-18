@@ -163,15 +163,16 @@ export function greet(name = '') {
   return name ? `${part}, ${name}` : part;
 }
 
-export function ShowMore({ items = [], limit = 5, render }) {
+export function ShowMore({ children, limit = 5 }) {
   const [all, setAll] = React.useState(false);
-  const shown = all ? items : items.slice(0, limit);
+  const list = React.Children.toArray(children);
+  const shown = all ? list : list.slice(0, limit);
   return (
     <>
-      {shown.map(render)}
-      {items.length > limit && (
+      {shown}
+      {list.length > limit && (
         <Button size="small" onClick={() => setAll((a) => !a)} sx={{ mt: 1 }}>
-          {all ? 'Show less' : `Show ${items.length - limit} more`}
+          {all ? 'Show less' : `Show ${list.length - limit} more`}
         </Button>
       )}
     </>

@@ -1,0 +1,23 @@
+"use client";
+import "./chunk-C6WWHQR7.js";
+import {
+  createSvgIcon
+} from "./chunk-FSSFGFAR.js";
+import "./chunk-UYJPFCCY.js";
+import {
+  require_jsx_runtime
+} from "./chunk-35GVHA7E.js";
+import "./chunk-W4EHDCLL.js";
+import {
+  __toESM
+} from "./chunk-EWTE5DHJ.js";
+
+// node_modules/@mui/icons-material/esm/CardMembership.js
+var import_jsx_runtime = __toESM(require_jsx_runtime());
+var CardMembership_default = createSvgIcon((0, import_jsx_runtime.jsx)("path", {
+  d: "M20 2H4c-1.11 0-2 .89-2 2v11c0 1.11.89 2 2 2h4v5l4-2 4 2v-5h4c1.11 0 2-.89 2-2V4c0-1.11-.89-2-2-2m0 13H4v-2h16zm0-5H4V4h16z"
+}), "CardMembership");
+export {
+  CardMembership_default as default
+};
+//# sourceMappingURL=@mui_icons-material_CardMembership.js.map

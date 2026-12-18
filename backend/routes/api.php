@@ -51,9 +51,9 @@ return static function (Router $router): void {
     });
     // Public Auth endpoints
     $router->add('GET', '/api/auth/csrf', [AuthController::class, 'csrf']);
-    $router->add('POST', '/api/auth/login', [AuthController::class, 'login'], [CsrfMiddleware::class]); // login CSRF: token from GET /api/auth/csrf
+    $router->add('POST', '/api/auth/login', [AuthController::class, 'login']);
     // students: roll number + password, chosen through an e-mailed link and one-time code
-    $router->add('POST', '/api/auth/student-login', [StudentAuthController::class, 'login'], [CsrfMiddleware::class]);
+    $router->add('POST', '/api/auth/student-login', [StudentAuthController::class, 'login']);
     // Forgot password: one recovery for every role
     $router->add('POST', '/api/auth/recovery/start', [PasswordRecoveryController::class, 'start'], [CsrfMiddleware::class]);
     $router->add('POST', '/api/auth/recovery/resend', [PasswordRecoveryController::class, 'resend'], [CsrfMiddleware::class]);
